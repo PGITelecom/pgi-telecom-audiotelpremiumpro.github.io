@@ -47,10 +47,12 @@ function ensure(){
   }
 }
 function health(x){
-  const tenant=x?.tenant||{},sub=isActiveSub(x),num=activeNumber(x),route=routingReady(x),critical=openCritical(x),kyc=tenant.kyc_status==="verified";
-  const ready=tenant.status==="active"&&kyc&&sub&&num&&route&&!critical;
-  const tone=critical?"bad":ready?"ok":"warn",label=critical?"Attention":ready?"Prêt côté plateforme":"Préparation";
-  return {tone,label,ready,items:[["Compte",tenant.status==="active"?"Actif":"En préparation"],["KYC",kyc?"Vérifié":"À finaliser"],["Abonnement",sub?"Actif":"À activer"],["Numéro",num?"Attribué et validé":"En attente"],["Routage local",route?"Configuré":"À configurer"],["Incident critique",critical?"Oui":"Non"]]};
+ const t=x?.tenant||{},finance=permitted(x,"finance.read",demo()),routing=permitted(x,"routing.read",demo()),incidents=permitted(x,"incidents.read",demo());
+ const kyc=t.kyc_status==null?null:t.kyc_status==="verified",email=x?.user?.email_verified??null,sub=finance?isActiveSub(x):null,num=routing?activeNumber(x):null,route=routing?routingReady(x):null,critical=incidents?openCritical(x):null;
+ const account=t.status==null?null:t.status==="active",values=[account,email,kyc,sub,num,route,critical===null?null:!critical],ready=values.every(v=>v===true);
+ const tone=critical===true?"bad":ready?"ok":"warn",label=critical===true?"Attention":ready?"Prêt côté plateforme":"Contrôles à compléter";
+ const labelFor=(value,yes,no)=>value===null?"N/D ou non accessible":value?yes:no;
+ return {tone,label,ready,items:[["Compte",labelFor(account,"Actif","En préparation")],["E-mail",labelFor(email,"Vérifié","À finaliser")],["KYC",labelFor(kyc,"Vérifié","À finaliser")],["Abonnement",labelFor(sub,"Actif","À activer")],["Numéro",labelFor(num,"Attribué et validé","En attente")],["Routage local",labelFor(route,"Configuré","À configurer")],["Incident critique",labelFor(critical,"Oui","Non")]]};
 }
 function serverDay(x){return String(x?.server_time||new Date().toISOString()).slice(0,10)}
 function todayMetrics(x){
@@ -86,21 +88,20 @@ function renderProjection(){
   const factor=monthExpected.days/elapsed,amount=(v)=>v===null?"N/D":money(v*factor,m.currency);
   return '<article class="ccx-card"><div class="ccx-head"><div class="ccx-kicker">PROJECTION</div><span class="ccx-status warn">'+nf(elapsed,1)+' j observés</span></div><h3>Fin de mois UTC</h3><div class="ccx-projection"><div><span>Appels projetés</span><strong>'+nf(m.calls*factor)+'</strong></div><div><span>Minutes projetées</span><strong>'+(m.minutes===null?"N/D":nf(m.minutes*factor))+'</strong></div>'+(m.finance?'<div><span>Montant service TTC</span><strong>'+esc(amount(m.revenue))+'</strong></div>':"")+'</div><p class="ccx-note">Projection indicative au rythme observé. Les règlements et paiements ne sont pas projetés.</p></article>';
 }
-function renderNext(x){
-  const h=health(x),next=h.items.find(i=>!["Actif","Vérifié","Attribué et validé","Configuré","Non"].includes(i[1]));
-  return '<article class="ccx-card"><div class="ccx-head"><div><div class="ccx-kicker">PROCHAINE ACTION</div><h3>Ce qui mérite votre attention</h3></div><span class="ccx-status '+(h.ready?"ok":"warn")+'">'+(h.ready?"RAS":"À faire")+'</span></div><strong class="ccx-big">'+esc(next?next[0]:"Tout est prêt")+'</strong><p class="ccx-note">'+esc(next?"État actuel : "+next[1]+". Le portail continuera à afficher précisément ce qui manque.":"Les contrôles internes disponibles sont satisfaits. Le futur branchement opérateur restera une étape séparée et explicite.")+'</p></article>';
+function renderNext(){
+ return '<article class="ccx-card"><div class="ccx-kicker">PILOTAGE MENSUEL</div><h3>Mon plan d’action</h3><p class="ccx-note">Retrouvez les démarches utiles et les informations adaptées à vos droits dans votre espace de pilotage.</p><div class="ccx-actions"><a class="cp-ghost ccx-btn" href="#client-professional-workspace">Consulter</a></div></article>';
 }
 function renderSteps(x){
-  const tenant=x?.tenant||{},steps=[
-    ["Compte",tenant.status==="active","Compte actif"],
-    ["E-mail",x?.user?.email_verified===true,"Adresse vérifiée"],
-    ["KYC",tenant.kyc_status==="verified","Identité validée"],
-    ["Abonnement",isActiveSub(x),"Accès commercial"],
-    ["Numéro",activeNumber(x),"Numéro validé"],
-    ["Routage",routingReady(x),"Configuration locale"]
-  ],first=steps.findIndex(s=>!s[1]),all=first<0;
-  $("ccx-steps").innerHTML=steps.map((s,i)=>'<div class="ccx-step '+(s[1]?"done":i===first?"current":"")+'"><strong>'+(s[1]?"✓ ":"")+esc(s[0])+'</strong><span>'+esc(s[1]?s[2]:(i===first?"Étape actuelle":"En attente"))+'</span></div>').join("");
-  $("ccx-activation-badge").textContent=all?"Prêt pour branchement externe":"Préparation interne";
+ const tenant=x?.tenant||{},f=permitted(x,"finance.read",demo()),r=permitted(x,"routing.read",demo()),steps=[
+ ["Compte",tenant.status==null?null:tenant.status==="active","Compte actif"],
+ ["E-mail",x?.user?.email_verified??null,"Adresse vérifiée"],
+ ["KYC",tenant.kyc_status==null?null:tenant.kyc_status==="verified","Identité validée"],
+ ["Abonnement",f?isActiveSub(x):null,"Accès commercial"],
+ ["Numéro",r?activeNumber(x):null,"Numéro validé"],
+ ["Routage",r?routingReady(x):null,"Configuration locale"]
+ ],first=steps.findIndex(s=>s[1]===false),all=steps.every(s=>s[1]===true);
+ $("ccx-steps").innerHTML=steps.map((s,i)=>'<div class="ccx-step '+(s[1]===true?"done":i===first?"current":"")+'"><strong>'+esc(s[0])+'</strong><span>'+esc(s[1]===null?"N/D ou non accessible":s[1]?s[2]:i===first?"Étape actuelle":"En attente")+'</span></div>').join("");
+ $("ccx-activation-badge").textContent=all?"Prêt pour branchement externe":steps.some(s=>s[1]===null)?"Contrôles partiels":"Préparation interne";
 }
 function render(x){
   if(!x||!sessionKey)return;data=x;ensure();$("client-command-center").innerHTML=renderHealth(x)+renderAlerts(x)+renderProjection()+renderNext(x);renderSteps(x);
