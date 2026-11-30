@@ -3,6 +3,7 @@ import {wholesaleIndependenceSnapshot} from "./wholesale-independence.mjs";
 import {collectWholesaleExceptions} from "./wholesale-exceptions.mjs";
 import {collectDailyRevenueAssurance,revenueAssuranceLines} from "./daily-revenue-assurance.mjs";
 import {coordinateDailyIntelligence,intelligenceReportLines} from "./intelligence-engine.mjs";
+import {persistIntelligenceReview} from "./intelligence-journal.mjs";
 
 const TZ="Europe/Paris";
 const RUN_HOURS=new Set([20,21]);
@@ -140,6 +141,10 @@ export async function runDailyReportCron({store,config,now=new Date()}){
   const [wholesale,wholesaleExceptions,revenueAssurance]=await Promise.all([collectDailyWholesaleReport(store),collectDailyWholesaleExceptions(store),collectDailyRevenueAssurance(store,now)]);
   let intelligence=null;
   try{intelligence=coordinateDailyIntelligence({date:schedule.date,revenue:revenueAssurance,exceptions:wholesaleExceptions,wholesale});}catch{/* Isolate this optional section from the existing report. */}
+  if(intelligence){
+    const journal=await persistIntelligenceReview(store,intelligence);
+    intelligence={...intelligence,persistent_journal_written:journal.persisted,persistent_journal_status:journal.status};
+  }
   const subject="Bilan PGI Telecom | "+frDate(schedule.date);
   const text=buildDailyReportText(schedule.date,{...snapshot,wholesale,wholesale_exceptions:wholesaleExceptions,revenue_assurance:revenueAssurance,intelligence});
   const key="bilan-pgi-"+schedule.date;
