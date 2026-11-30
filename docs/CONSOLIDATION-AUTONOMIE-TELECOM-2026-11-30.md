@@ -166,3 +166,37 @@ nouvel écran, migration, dépendance, appel opérateur ni abonnement. Ils
 attendent des agrégats et pièces contractuelles réels, ne se déclenchent
 pas périodiquement et ne publient aucun résultat aux clients. Ne jamais
 déduire une meilleure qualité réelle ou un gain garanti des tests synthétiques.
+
+## Automatisation complémentaire de la protection du revenu
+
+Le moteur daily-revenue-assurance.mjs est intégré au bilan de secours déjà
+programmé dans le code (20 h Paris, fallback 21 h). Aucun nouveau cron,
+destinataire, courriel ou changement de clé d'idempotence. La tâche ChatGPT
+distincte n'est pas modifiée.
+
+Le périmètre est une fenêtre glissante de 24 h UTC finissant à 20 h Paris.
+Le fallback garde exactement la même fenêtre. Le moteur de calcul des
+appels existant fournit un agrégat complet des enregistrements bornés,
+indépendant des 100 groupes affichés. Les contributions négatives brutes
+sont séparées des contributions positives ; les appels avec allocations
+absentes ou multiples et les autres appels non évaluables sont distingués.
+Les montants PostgreSQL numeric(.,6) sont additionnés en BigInt exact.
+Aucune extrapolation des appels non évaluables, aucune confusion avec
+les fonds éditeurs ou les encaissements bancaires.
+
+Une lecture maximale de 10 001 appels détecte un dépassement ; une seule
+tentative de secours partitionne en quatre fenêtres disjointes de six
+heures. Cinq lectures au maximum. Un échec ou une incohérence d'une
+sous-fenêtre invalide le total, sans empêcher le reste du bilan d'être
+construit. Les autres compteurs absents du bilan sont N/D, pas zéro.
+Les contrôles utilisent les données PGI enregistrées et n'établissent ni
+un bénéfice net, ni la complétude externe. Les coûts à zéro inscrits par
+défaut peuvent nécessiter une validation distincte. Aucune action sur
+un tarif, un compte, un paiement ou un opérateur n'est autorisée.
+
+Ce contrôle ne sera exécuté réellement qu'après mise en production
+validée et avec le bilan de secours déjà activé. Les autres 22 opérations
+de revue restent disponibles à la demande ; leur alimentation automatique
+en données contractuelles et relevés opérateurs dépend des raccordements
+et formats authentifiés. La garantie absolue de zéro erreur n'est pas
+possible ; les erreurs connues sont testées et les états ambigus bloqués.
