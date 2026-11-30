@@ -43,16 +43,33 @@ export async function readPreviousAutonomy(store,date){
   return r?.details||null;
  }catch{return null;}
 }
+// The existing restore script records drills in this table. Do not equate
+// the recorded duration and file-age estimate with independent RTO/RPO proof.
+export async function collectRecoveryObservation(store,now){
+ try{
+  if(typeof store?.sql?.begin!=="function"||!(now instanceof Date)||!Number.isFinite(now.getTime()))return null;
+  return await store.sql.begin("read only",async tx=>{
+   await tx.unsafe("SET LOCAL statement_timeout = '1500ms'");
+   const [r]=await tx.unsafe("SELECT status, observed_rpo_seconds, observed_rto_seconds, floor(extract(epoch FROM ($1::timestamptz-completed_at)))::bigint::text AS age_seconds FROM disaster_recovery_drills WHERE drill_type='restore' AND started_at<=$1::timestamptz ORDER BY started_at DESC,id DESC LIMIT 1",[now.toISOString()]);
+   if(!r||!["running","passed","failed"].includes(r.status))return null;
+   const age=typeof r.age_seconds==="string"&&/^\d{1,12}$/.test(r.age_seconds)?Number(r.age_seconds):null;
+   const rpo=count(r.observed_rpo_seconds),rto=count(r.observed_rto_seconds);
+   const usable=r.status==="passed"&&age!==null&&rpo!==null&&rto!==null;
+   return {status:r.status,age_seconds:age,rpo_file_age_seconds:rpo,rto_seconds:rto,review_required:!usable||age>30*86400,independent_recovery_verified:false};
+  });
+ }catch{return null;}
+}
 export async function collectAutonomySources({store,date,now,config={},fetchImpl=fetch}){
  // Only in the existing authorized scheduled job. The public watch can be
  // disabled by the deployment operator. No URL can be supplied by a caller.
- const [prior,crm,pages,voice]=await Promise.all([
+ const [prior,crm,pages,voice,recovery]=await Promise.all([
   readPreviousAutonomy(store,date),
   config.autonomyExternalReadsEnabled===true?collectHubSpotCommercialObservation({fetchImpl}):null,
   config.autonomyExternalReadsEnabled===true?collectPublicWatch(fetchImpl):{},
-  (async()=>{try{if(typeof store?.sql?.begin!=="function")return null;return await store.sql.begin("read only",async tx=>{await tx.unsafe("SET LOCAL statement_timeout = '2500ms'");return voiceRiskSnapshot({sql:tx},now);});}catch{return null;}})()
+  (async()=>{try{if(typeof store?.sql?.begin!=="function")return null;return await store.sql.begin("read only",async tx=>{await tx.unsafe("SET LOCAL statement_timeout = '2500ms'");return voiceRiskSnapshot({sql:tx},now);});}catch{return null;}})(),
+  collectRecoveryObservation(store,now)
  ]);
- return {prior,crm,pages,voice};
+ return {prior,crm,pages,voice,recovery};
 }
 export function sourceObservations(sources={},exceptions){
  const counts=exceptions?.data?.expiry_and_review_counts;
@@ -68,7 +85,7 @@ export function sourceObservations(sources={},exceptions){
   sales:crm?{reason:"HubSpot : "+sources.crm.deal_count+" dossiers dans le périmètre commercial configuré ; coûts d'acquisition et conversions non qualifiés.",signal:false}:null,
   offer:ex&&count(counts.carrier_contracts_expiring)!==null?{reason:"Échéances des contrats enregistrés surveillées ; tarifs complets et coûts à authentifier.",signal:counts.carrier_contracts_expiring>0}:null,
   network:voice?{reason:"CDR et qualité vocale enregistrés examinés ; capacité de pointe et prévision non vérifiées.",signal:sources.voice.groups.some(g=>Array.isArray(g.alerts)&&g.alerts.length>0)}:null,
-  recovery:null,
+  recovery:sources.recovery?{reason:"Dernier exercice de restauration enregistré : "+sources.recovery.status+" ; durée "+(sources.recovery.rto_seconds??"N/D")+" s, âge estimé du fichier "+(sources.recovery.rpo_file_age_seconds??"N/D")+" s. Pas de preuve indépendante ni garantie de sauvegarde actuelle.",signal:sources.recovery.review_required!==false}:null,
   regulatory:regulatory.available?{reason:summarize(regulatory),signal:regulatory.changed.length>0||regulatory.baseline_missing.length>0||regulatory.available<regulatory.total}:null,
   competition:competition.available?{reason:summarize(competition),signal:competition.changed.length>0||competition.baseline_missing.length>0||competition.available<competition.total}:null
  };
