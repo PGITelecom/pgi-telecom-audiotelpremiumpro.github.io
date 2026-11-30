@@ -39,23 +39,24 @@ function chip(v){
   var s=String(v||"").toLowerCase(),tone=s==="connected"?"ok":(s==="abandoned"||s==="busy"||s==="no_answer")?"warn":"bad";
   return '<span class="cp-chip '+tone+'">'+esc(statusLabel(v))+"</span>";
 }
+function can(p){var cfg=window.PGI_CONFIG||{},a=portalData?.user?.permissions||[];return cfg.mode==="demo"||new URLSearchParams(location.search).get("demo")==="1"||a.includes("*")||a.includes(p);}
 function aggregate(rows,currency){
-  rows=rows||[];
-  var selected=rows.filter(function(x){return !currency||x.currency===currency;});
-  if(!selected.length)selected=rows;
-  return selected.reduce(function(a,x){
-    a.calls+=n(x.calls_total);a.connected+=n(x.calls_connected);a.abandoned+=n(x.calls_abandoned);
-    a.failed+=n(x.calls_failed);a.billable+=n(x.billable_seconds);a.revenue+=n(x.generated_revenue_ttc);
-    return a;
-  },{calls:0,connected:0,abandoned:0,failed:0,billable:0,revenue:0});
+ rows=Array.isArray(rows)?rows:[];var selected=rows.filter(x=>x.currency===currency);
+ var a=rows.reduce(function(a,x){a.calls+=n(x.calls_total);a.connected+=n(x.calls_connected);a.abandoned+=n(x.calls_abandoned);a.failed+=n(x.calls_failed);a.billable+=n(x.billable_seconds);return a;},{calls:0,connected:0,abandoned:0,failed:0,billable:0});
+ a.revenue=can("finance.read")&&selected.length&&selected.every(x=>x.generated_revenue_ttc!=null&&Number.isFinite(Number(x.generated_revenue_ttc)))?selected.reduce((sum,x)=>sum+Number(x.generated_revenue_ttc),0):null;return a;
 }
 function previousRange(range){
-  var from=new Date(range.from),to=new Date(range.to),span=Math.max(86400000,to-from);
-  return {from:new Date(from.getTime()-span).toISOString(),to:new Date(from.getTime()-1).toISOString()};
+ var from=Date.parse(range.from),to=Date.parse(range.to),span=to-from+1;
+ return {from:new Date(from-span).toISOString(),to:new Date(from-1).toISOString()};
+}
+function comparable(data,range){
+ if(!data||!range||Date.parse(data.range?.from)!==Date.parse(range.from)||Date.parse(data.range?.to)!==Date.parse(range.to))return false;
+ if(window.PGI_CONFIG?.mode==="demo"||new URLSearchParams(location.search).get("demo")==="1")return true;
+ return ["calls","minutes","revenue"].every(k=>data.metric_ranges?.[k]&&Date.parse(data.metric_ranges[k].from)===Date.parse(range.from)&&data.metric_ranges[k].empty!==true);
 }
 function percentDelta(current,previous){
-  if(!previous)return null;
-  return (current-previous)/Math.abs(previous)*100;
+ if(current==null||previous==null||!Number.isFinite(current)||!Number.isFinite(previous)||previous===0)return null;
+ return (current-previous)/Math.abs(previous)*100;
 }
 function deltaText(value,suffix){
   if(value==null||!Number.isFinite(value))return "Non disponible";
@@ -72,17 +73,18 @@ function renderComparison(){
   var currency=portalData.tenant&&portalData.tenant.default_currency||"EUR";
   var cur=aggregate(portalData.financial_by_currency,currency);
   var prev=aggregate(previousData&&previousData.financial_by_currency,currency);
+  var valid=!!portalData.range&&comparable(portalData,portalData.range)&&comparable(previousData,previousRange(portalData.range));
   var curAsr=cur.calls?cur.connected/cur.calls*100:0,prevAsr=prev.calls?prev.connected/prev.calls*100:0;
 
   $("compare-calls").textContent=nf(cur.calls);
-  $("compare-asr").textContent=nf(curAsr,1)+" %";
+  $("compare-asr").textContent=cur.calls?nf(curAsr,1)+" %":"N/D";
   $("compare-minutes").textContent=nf(cur.billable/60,1);
-  $("compare-revenue").textContent=money(cur.revenue,currency);
+  $("compare-revenue").textContent=cur.revenue==null?"N/D":money(cur.revenue,currency);
 
-  setDelta("compare-calls-delta",percentDelta(cur.calls,prev.calls));
-  setDelta("compare-asr-delta",prev.calls?curAsr-prevAsr:null," pt");
-  setDelta("compare-minutes-delta",percentDelta(cur.billable,prev.billable));
-  setDelta("compare-revenue-delta",percentDelta(cur.revenue,prev.revenue));
+  setDelta("compare-calls-delta",valid?percentDelta(cur.calls,prev.calls):null);
+  setDelta("compare-asr-delta",valid&&prev.calls&&cur.calls?curAsr-prevAsr:null," pt");
+  setDelta("compare-minutes-delta",valid?percentDelta(cur.billable,prev.billable):null);
+  setDelta("compare-revenue-delta",valid?percentDelta(cur.revenue,prev.revenue):null);
 
   var label=$("comparison-period-label");
   if(label&&portalData.range){
@@ -121,7 +123,7 @@ function renderInsights(){
       insights.push(insight("warn","Abandons élevés","La proportion d’appels abandonnés est anormalement élevée sur le dernier jour."));
     }
   }
-  if(previousData){
+  if(previousData&&portalData.range&&comparable(portalData,portalData.range)&&comparable(previousData,previousRange(portalData.range))){
     var cur=aggregate(portalData.financial_by_currency,currency),prev=aggregate(previousData.financial_by_currency,currency);
     var rev=percentDelta(cur.revenue,prev.revenue);
     if(rev!=null&&rev<=-20)insights.push(insight("warn","Montant généré en baisse","Le montant service TTC recule d’au moins 20 % par rapport à la période précédente."));
@@ -129,7 +131,7 @@ function renderInsights(){
     var curDur=cur.connected?cur.billable/cur.connected:0,prevDur=prev.connected?prev.billable/prev.connected:0,dur=percentDelta(curDur,prevDur);
     if(dur!=null&&dur<=-25)insights.push(insight("warn","Durée moyenne en baisse","La durée moyenne des appels décrochés a diminué d’au moins 25 %."));
   }
-  if(!insights.length)insights.push(insight("ok","Aucun signal critique","Les indicateurs disponibles ne montrent pas d’écart significatif nécessitant une action immédiate."));
+  if(!insights.length)insights.push(insight("ok","Aucun signal identifié","Les données disponibles ne permettent pas de conclure à l’absence d’incident."));
   el.innerHTML=insights.slice(0,4).join("");
 }
 function voiceMetric(label,value,note,tone){
@@ -182,7 +184,8 @@ function showCallDiagnostic(id){
   if(dialog&&typeof dialog.showModal==="function")dialog.showModal();
 }
 async function loadPrevious(){
-  if(!portalData||!portalData.range)return;
+  if(!portalData||!portalData.range||!can("analytics.read"))return;
+  var source=portalData;
   if(portalData.comparison_previous){
     previousData={financial_by_currency:portalData.comparison_previous,range:previousRange(portalData.range)};
     renderComparison();renderInsights();return;
@@ -191,10 +194,11 @@ async function loadPrevious(){
   if(cfg.mode==="demo"||!cfg.apiBaseUrl)return;
   var p=previousRange(portalData.range);
   try{
-    previousData=await window.PGICustomerApi.comparison(p.from,p.to);
-    renderComparison();renderInsights();
+    var result=await window.PGICustomerApi.comparison(p.from,p.to);
+    if(portalData!==source)return;
+    previousData=result;renderComparison();renderInsights();
   }catch(_e){
-    previousData=null;renderComparison();renderInsights();
+    if(portalData===source){previousData=null;renderComparison();renderInsights();}
   }
 }
 function callFilters(){
@@ -202,7 +206,7 @@ function callFilters(){
     status:$("call-filter-status").value||"",
     numberId:$("call-filter-number").value||"",
     minDuration:$("call-filter-min-duration").value?Math.round(Number($("call-filter-min-duration").value)*60):"",
-    minAmount:$("call-filter-min-amount").value||""
+    minAmount:can("finance.read")?$("call-filter-min-amount").value||"":""
   };
 }
 function filtersActive(f){return Boolean(f.status||f.numberId||f.minDuration!==""||f.minAmount!=="");}
@@ -282,16 +286,19 @@ function bindFilters(){
 function onPortalLoaded(event){
   portalData=event.detail&&event.detail.data||null;previousData=null;calls=[];nextCursor=null;
   if(!portalData)return;
+  var amount=$("call-filter-min-amount");if(amount){amount.disabled=!can("finance.read");if(amount.disabled)amount.value="";}
   populateNumbers();
+  renderComparison();
   renderVoiceQuality();
   renderInsights();
   loadPrevious();
-  loadCalls(false);
+  if(can("calls.read"))loadCalls(false);
 }
 function init(){
   ensureVoiceUi();
   bindFilters();
   document.addEventListener("pgi:portal-loaded",onPortalLoaded);
+  document.addEventListener("pgi:portal-session-cleared",()=>{requestSeq++;portalData=null;previousData=null;calls=[];nextCursor=null;});
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();

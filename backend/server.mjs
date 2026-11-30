@@ -22,10 +22,11 @@ import {planVoiceEdge} from "./src/voice-edge-plan.mjs";
 import {voiceRiskSnapshot} from "./src/voice-risk-review.mjs";
 import {startWorkers} from "./src/workers.mjs";
 import {runCustomerOperationsCron} from "./src/customer-operations-cron.mjs";
+import {executiveWorkspace,trackedExecutiveJob} from "./src/executive-workspace.mjs";
 import {createPortabilityQueueHandlers} from "./src/portability-automation.mjs";
 import {createOutboundPortabilityQueueHandlers} from "./src/outbound-portability-automation.mjs";
 import {webauthnConfigured,publicPasskeyOptions,verifyWebAuthnState,validateWebAuthnRegistration,verifyWebAuthnAssertion} from "./src/webauthn.mjs";
-import {customerPermissions,hasCustomerPermission,requireCustomerPermission,scopeCustomerPortalData,scopeCustomerAnnualProgressData} from "./src/customer-access.mjs";
+import {customerPermissions,hasCustomerPermission,requireCustomerPermission,scopeCustomerPortalData,scopeCustomerAnnualProgressData,scopeCustomerComparisonData,scopeCustomerCallData} from "./src/customer-access.mjs";
 import {createStaticSiteHandler} from "./src/static-site.mjs";
 import {stripeProviderReadiness,invalidateStripeProviderReadiness,createStripeCheckout,createStripePortalSession,createStripePortabilityPriorityCheckout,listStripeCustomerInvoices,verifyStripeWebhook,normalizeStripePortabilityPriorityEvent,normalizeStripeBillingEvent,normalizeStripeRefundEvent} from "./src/stripe-billing.mjs";
 import {STRIPE_CONNECT_APPLICATION_FEE_BPS,stripeConnectState,createStripeConnectedAccount,retrieveStripeConnectedAccount,normalizeStripeConnectedAccount,createStripeConnectOnboardingLink,createStripeCardCheckout,retrieveStripeCardCheckout,normalizeStripeConnectPaymentEvent,hashStripeEventPayload,stripeConnectWebhookSecretForPath,createStripeReferralRecipientAccount,retrieveStripeReferralRecipientAccount,normalizeStripeReferralRecipientAccount,createStripeReferralOnboardingLink} from "./src/stripe-connect.mjs";
@@ -306,7 +307,7 @@ export function createBackend(options={}){
 
       if(method==="GET"&&pathname==="/api/v1/internal/daily-report/run"){
         authorizeCron(req,config);
-        const result=await runDailyReportCron({store,config,now:new Date()});
+        const result=await trackedExecutiveJob(store,"daily_report",()=>runDailyReportCron({store,config,now:new Date()}));
         return done(res,metrics,started,"daily_report.run",result.ok===false?503:200,result);
       }
 
@@ -326,12 +327,12 @@ export function createBackend(options={}){
 
       if(method==="GET"&&pathname==="/api/v1/internal/customer-operations/run"){
         authorizeCron(req,config);
-        const result=await runCustomerOperationsCron({store,config});
+        const result=await trackedExecutiveJob(store,"portability",()=>runCustomerOperationsCron({store,config}));
         return done(res,metrics,started,"customer_operations.run",result.ok===false?503:200,result);
       }
       if(method==="GET"&&pathname==="/api/v1/internal/accounting/refresh"){
         authorizeCron(req,config);
-        const result=await refreshExpertAccountingLedger(store,{sub:"system-accounting-cron"});
+        const result=await trackedExecutiveJob(store,"accounting",()=>refreshExpertAccountingLedger(store,{sub:"system-accounting-cron"}));
         return done(res,metrics,started,"accounting_expert.auto_refresh",200,{ok:true,...result});
       }
 
@@ -1094,18 +1095,21 @@ export function createBackend(options={}){
         requireCustomerCsrf(req,customerActor,config);
         const context=await store.customerSessionContext(customerActor);
         const body=await readJson(req,config.bodyLimitBytes);
+        if(body?.alerts&&Object.hasOwn(body.alerts,"monthly_payout_goal"))requireCustomerPermission(context,"finance.read");
         return done(res,metrics,started,"customer.experience.preferences_update",200,await store.saveCustomerExperiencePreferences(context.tenant_id,context.id,body));
       }
 
       if(method==="GET"&&pathname==="/api/v1/customer/consumption-receipts"){
         requireActor(customerActor);
         const context=await store.customerSessionContext(customerActor);
+        requireCustomerPermission(context,"finance.read");
         return done(res,metrics,started,"customer.consumption_receipts",200,{data:await store.customerConsumptionReceipts(context.tenant_id,10)});
       }
       if(method==="POST"&&pathname==="/api/v1/customer/consumption-receipts"){
         requireCustomerCsrf(req,customerActor,config);
         const context=await store.customerSessionContext(customerActor);
         const body=await readJson(req,config.bodyLimitBytes);
+        requireCustomerPermission(context,"finance.read");
         const payload={tenant_id:context.tenant_id,from:body.from,to:body.to};
         const result=await store.idempotent(req.headers["idempotency-key"],"customer.consumption_receipt.create",payload,()=>store.createCustomerConsumptionReceipt(context.tenant_id,context.id,body.from,body.to));
         return done(res,metrics,started,"customer.consumption_receipt_create",201,{...result.value,replayed:result.replayed});
@@ -1716,7 +1720,7 @@ export function createBackend(options={}){
         const context=await store.customerSessionContext(customerActor);
         requireCustomerPermission(context,"analytics.read");
         const from=String(url.searchParams.get("from")||"").trim()||null,to=String(url.searchParams.get("to")||"").trim()||null;
-        return done(res,metrics,started,"customer.annual_progress",200,scopeCustomerAnnualProgressData(await store.customerAnnualProgress(context.tenant_id,from,to)));
+        return done(res,metrics,started,"customer.annual_progress",200,scopeCustomerAnnualProgressData(await store.customerAnnualProgress(context.tenant_id,from,to),context));
       }
 
       if(method==="GET"&&pathname==="/api/v1/customer/comparison"){
@@ -1725,7 +1729,7 @@ export function createBackend(options={}){
         requireCustomerPermission(context,"analytics.read");
         const requestedRange=rangeParams(url);
         const metricRanges=await store.effectiveMetricRanges(requestedRange.from,requestedRange.to,context.tenant_id);
-        return done(res,metrics,started,"customer.comparison",200,{...await store.customerPortalComparison(context.tenant_id,requestedRange.from,requestedRange.to,metricRanges),metric_resets:Object.fromEntries(Object.entries(metricRanges).map(([k,v])=>[k,v.baseline]))});
+        return done(res,metrics,started,"customer.comparison",200,{...scopeCustomerComparisonData(context,await store.customerPortalComparison(context.tenant_id,requestedRange.from,requestedRange.to,metricRanges)),metric_resets:Object.fromEntries(Object.entries(metricRanges).map(([k,v])=>[k,v.baseline]))});
       }
       if(method==="GET"&&pathname==="/api/v1/customer/calls"){
         requireActor(customerActor);
@@ -1735,7 +1739,8 @@ export function createBackend(options={}){
         const range=(await store.effectiveMetricRanges(requestedRange.from,requestedRange.to,context.tenant_id)).calls;
         if(range.empty)return done(res,metrics,started,"customer.calls",200,{data:[],next_cursor:null,metric_reset_at:range.baseline});
         const params={...Object.fromEntries(url.searchParams.entries()),from:range.from,to:range.to};
-        return done(res,metrics,started,"customer.calls",200,{...await store.customerPortalCalls(context.tenant_id,params),metric_reset_at:range.baseline});
+        if(params.min_amount!=null||params.max_amount!=null)requireCustomerPermission(context,"finance.read");
+        return done(res,metrics,started,"customer.calls",200,{...scopeCustomerCallData(context,await store.customerPortalCalls(context.tenant_id,params)),metric_reset_at:range.baseline});
       }
 
       if(method==="GET"&&pathname==="/api/v1/security/passkeys"){
@@ -1983,6 +1988,10 @@ export function createBackend(options={}){
         return done(res,metrics,started,"platform.overview",200,await store.wholesaleOverview());
       }
 
+      if(method==="GET"&&pathname==="/api/v1/platform/executive-workspace"){
+        requireRole(actor,["admin","finance","readonly"]);
+        return done(res,metrics,started,"platform.executive_workspace",200,await executiveWorkspace(store));
+      }
       if(method==="GET"&&pathname==="/api/v1/platform/control-tower"){
         requireRole(actor,["admin","finance","readonly"]);
         return done(res,metrics,started,"platform.control_tower",200,await store.controlTowerOverview());

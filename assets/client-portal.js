@@ -177,18 +177,21 @@ function render(data){
   renderAnalytics(data);renderNumbers(data);renderCalls(data);renderSettlements(data);renderSubscriptions(data);renderOnboarding(data);renderDestinations(data);renderPortabilitySummary(data);renderVoiceStudio(data);renderServiceCenter(data);if(I.apply)I.apply(document.body);
   import("./client-finance-documents.js").then(function(m){m.mount({tenantId:data.tenant?.id||data.tenant?.public_id||"",demo:state.demo});}).catch(function(){/* Other portal sections remain available. */});
 }
+var portalRequestSequence=0;
 async function loadPortal(){
-  var range=rangeFor(state.range),data;
+  var requestSequence=++portalRequestSequence,range=rangeFor(state.range),data;
   document.dispatchEvent(new CustomEvent("pgi:portal-loading",{detail:{range:state.range}}));
   try{
     if(state.demo){
       data=demoData(range);
       data.comparison_previous=demoData(previousRangeFor(range)).financial_by_currency;
     }else data=await window.PGICustomerApi.portal(range.from,range.to);
+    if(requestSequence!==portalRequestSequence||$("customer-app").hidden)return null;
     render(data);
     document.dispatchEvent(new CustomEvent("pgi:portal-loaded",{detail:{range:state.range,serverTime:data&&data.server_time||null,data:data}}));
     return data;
   }catch(error){
+    if(requestSequence!==portalRequestSequence)return null;
     document.dispatchEvent(new CustomEvent("pgi:portal-error",{detail:{range:state.range,code:error&&error.code||"LOAD_FAILED"}}));
     throw error;
   }
@@ -211,7 +214,6 @@ function releaseInitialTopLock(){
   document.documentElement.classList.remove("cp-initial-top-lock");
   scrollAppTop();
 }
-// Landing is requested once at session entry. Never fight a user's scroll.
 function prepareBusinessLiveLanding(){
   cancelInitialLanding();
   var cancelled=false,frame=0,cleanups=[];
@@ -243,8 +245,6 @@ function prepareBusinessLiveLanding(){
 }
 function showApp(){
   $("customer-auth").hidden=true;$("customer-app").hidden=false;clearClientHash();
-  // Release the initial lock before data loading, so a slow request cannot
-  // trap touch scrolling; late data must not snap the viewport back.
   var release=prepareBusinessLiveLanding();
   document.documentElement.classList.remove("cp-initial-top-lock");
   loadPortal().then(function(){
@@ -260,6 +260,7 @@ function hideAuthPanels(){
   ["login-panel","forgot-panel","reset-panel","register-panel","activation-panel"].forEach(function(id){var el=$(id);if(el)el.hidden=true;});
 }
 function showLogin(){
+  portalRequestSequence++;state.data=null;window.PGIClientPortalData=null;document.dispatchEvent(new CustomEvent("pgi:portal-session-cleared"));
   $("customer-app").hidden=true;$("customer-auth").hidden=false;hideAuthPanels();$("login-panel").hidden=false;releaseInitialTopLock();
 }
 function showForgot(){

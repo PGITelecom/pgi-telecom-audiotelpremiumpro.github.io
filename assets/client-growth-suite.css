@@ -10,3 +10,4 @@
 @media(max-width:1100px){.cgs-grid{grid-template-columns:1fr 1fr}.cgs-liveplus{grid-template-columns:1fr 1fr}}
 @media(max-width:650px){.cgs{padding:12px}.cgs-head,.cgs-onboarding{align-items:flex-start;flex-direction:column}.cgs-grid{grid-template-columns:1fr}.cgs-liveplus{grid-template-columns:1fr 1fr}.cgs-steps{grid-template-columns:repeat(5,minmax(52px,1fr));overflow-x:auto;padding-bottom:3px}.cgs-form{grid-template-columns:1fr}.cgs-onboarding button{width:100%}}
 @media(max-width:390px){.cgs-liveplus{grid-template-columns:1fr}.cgs-fields{grid-template-columns:1fr}}
+#client-growth-suite [hidden]{display:none!important}

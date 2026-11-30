@@ -1248,12 +1248,15 @@ export class MemoryStore{
   async saveCustomerExperiencePreferences(tenantId,principalId,input={}){
     const bounded=(v,min,max,fallback)=>{const n=Number(v);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;},src=input.alerts||{};
     const value={alerts:{
+      ...(Object.keys(src).length===1&&Object.hasOwn(src,"monthly_payout_goal")?{}:{
       calls_below:{enabled:src.calls_below?.enabled===true,threshold:bounded(src.calls_below?.threshold,0,1000000,10)},
       abandon_rate_above:{enabled:src.abandon_rate_above?.enabled===true,threshold:bounded(src.abandon_rate_above?.threshold,0,100,25)},
       revenue_target:{enabled:src.revenue_target?.enabled===true,threshold:bounded(src.revenue_target?.threshold,0,100000000,100)},
-      drop_vs_average:{enabled:src.drop_vs_average?.enabled===true,threshold:bounded(src.drop_vs_average?.threshold,0,100,30)}
+      drop_vs_average:{enabled:src.drop_vs_average?.enabled===true,threshold:bounded(src.drop_vs_average?.threshold,0,100,30)}}),
+      ...(Object.hasOwn(src,"monthly_payout_goal")?{monthly_payout_goal:{enabled:src.monthly_payout_goal?.enabled===true,threshold:bounded(src.monthly_payout_goal?.threshold,1,100000000,500),currency:/^[A-Z]{3}$/.test(String(src.monthly_payout_goal?.currency||""))?String(src.monthly_payout_goal.currency):null}}:{})
     },updated_at:new Date().toISOString()};
-    this.customerExperiencePreferencesMap.set(String(tenantId)+":"+String(principalId||""),value);return value;
+    const key=String(tenantId)+":"+String(principalId||"");value.alerts={...(this.customerExperiencePreferencesMap.get(key)?.alerts||{}),...value.alerts};
+    this.customerExperiencePreferencesMap.set(key,value);return value;
   }
   async createCustomerConsumptionReceipt(){throw problem(409,"CUSTOMER_PORTAL_DEMO_ONLY");}
   async customerConsumptionReceipts(){return [];}
