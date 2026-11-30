@@ -9,6 +9,7 @@ import {parseCookies,hashPassword,verifyPassword,issueSession,verifySession,cons
 import {securityHeaders,readJson,json,text,problemJson,routeMatch,clientIp} from "./src/http.mjs";
 import {normalizeFreeSwitchCdr} from "./src/cdr-freeswitch.mjs";
 import {compareWholesaleOffers} from "./src/wholesale-offer-comparison.mjs";
+import {reviewTelecomAutonomy} from "./src/telecom-autonomy-review.mjs";
 import {normalizeCarrierExport} from "./src/carrier-export-normalizer.mjs";
 import {reconcileWholesalePreview,reconcileWholesaleLedger} from "./src/wholesale-reconciliation-preview.mjs";
 import {wholesaleIndependenceSnapshot,compareVoiceReception} from "./src/wholesale-independence.mjs";
@@ -767,6 +768,11 @@ export function createBackend(options={}){
       const customerActor=authenticateCustomer(req,config);
 
       // Admin-only, read-only scenario previews: never activate a carrier or write a ledger.
+      if(method==="POST"&&pathname==="/api/v1/platform/wholesale/autonomy-review"){
+        requireRole(actor,["admin"]);requireCsrf(req,actor,config);
+        const body=await readJson(req,config.bodyLimitBytes);
+        return done(res,metrics,started,"platform.wholesale_autonomy_review",200,await reviewTelecomAutonomy(store,body));
+      }
       if(method==="POST"&&pathname==="/api/v1/platform/wholesale/compare"){
         requireRole(actor,["admin"]);requireCsrf(req,actor,config);
         const body=await readJson(req,config.bodyLimitBytes);
