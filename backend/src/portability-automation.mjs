@@ -27,6 +27,17 @@ export async function processPortabilityWork(item,{store,config,env=process.env,
   }
 
   const action=chooseAction(task);
+  // A prior submit without an operator reference is ambiguous. A timeout,
+  // crash or malformed response is not evidence that the carrier rejected it.
+  if(action==="submit"&&(task.submission_attempt_recorded===true||
+    task.automation_state==="submitting"||task.automation_last_error==="PORTABILITY_SUBMISSION_OUTCOME_UNKNOWN")){
+    await markAutomation(store,requestId,{state:"action_required",nextSeconds:86400,error:"PORTABILITY_SUBMISSION_OUTCOME_UNKNOWN"});
+    return;
+  }
+  if((action==="status"||action==="complete")&&(!task.target_carrier_id||!task.target_api_connection_id)){
+    await markAutomation(store,requestId,{state:"action_required",nextSeconds:86400,error:"PORTABILITY_ORIGINAL_OPERATOR_REFERENCE_REQUIRED"});
+    return;
+  }
   const readiness=validateAutomationReadiness(task,config,action);
   if(!readiness.ok){
     await markAutomation(store,requestId,{state:"action_required",nextSeconds:readiness.retrySeconds,error:readiness.code});
@@ -47,13 +58,31 @@ export async function processPortabilityWork(item,{store,config,env=process.env,
   }
 
   const state=action==="eligibility"?"checking":action==="submit"?"submitting":task.status==="scheduled"?"scheduled":"operator_pending";
-  await markAutomation(store,requestId,{state,nextSeconds:300,error:null,incrementAttempts:true});
+  if(action==="submit"){
+    // Atomic durable fence before a potentially non-idempotent operator POST.
+    // Pin the original provider/connection even if the primary route changes.
+    const claimed=await store.sql.unsafe(
+      "UPDATE tenant_portability_requests p SET automation_state='submitting',automation_next_at=now()+interval '5 minutes',"+
+      " automation_last_error=NULL,automation_last_sync_at=now(),automation_attempts=automation_attempts+1,"+
+      " target_carrier_id=COALESCE(target_carrier_id,$2),target_api_connection_id=COALESCE(target_api_connection_id,$3),updated_at=now()"+
+      " WHERE p.id=$1 AND p.operator_portability_reference IS NULL AND p.automation_state IS DISTINCT FROM 'submitting'"+
+      " AND p.status NOT IN ('cancelled','ported','rejected')"+
+      " AND (p.target_carrier_id IS NULL OR p.target_carrier_id=$2)"+
+      " AND (p.target_api_connection_id IS NULL OR p.target_api_connection_id=$3)"+
+      " AND NOT EXISTS(SELECT 1 FROM portability_operator_events e WHERE e.portability_request_id=p.id AND e.direction='outbound' AND e.event_type='portability.submit') RETURNING p.id",
+      [requestId,Number(task.active_carrier_id),Number(task.api_connection_id)]);
+    if(claimed.length!==1)return;
+  }else await markAutomation(store,requestId,{state,nextSeconds:300,error:null,incrementAttempts:true});
 
   await recordOperatorEvent(store,task,action,{status:null,body:request},"outbound");
   let response;
   try{
     response=await callOperator({task,action,request,endpoint,env,fetchImpl,config});
   }catch(error){
+    if(action==="submit"){
+      await markAutomation(store,requestId,{state:"action_required",nextSeconds:86400,error:"PORTABILITY_SUBMISSION_OUTCOME_UNKNOWN"});
+      return;
+    }
     if(error?.actionRequired){
       await markAutomation(store,requestId,{state:"action_required",nextSeconds:900,error:error.code||error.message});
       return;
@@ -71,11 +100,12 @@ export async function processPortabilityWork(item,{store,config,env=process.env,
 async function loadTask(store,requestId,config){
   const rows=await store.sql.unsafe(
     "SELECT p.*,t.status AS tenant_status,m.id AS market_id,m.status AS market_status,"+
-    " r.active_carrier_id,c.name AS carrier_name,"+
+    " c.id AS active_carrier_id,c.name AS carrier_name,"+
     " api.id AS api_connection_id,api.state AS api_connection_state,api.auth_mode AS api_auth_mode,"+
     " api.secret_ref AS api_secret_ref,api.settings AS api_settings,"+
     " ca.adapter_key,ca.adapter_version,ca.capabilities AS adapter_capabilities,"+
-    " EXISTS(SELECT 1 FROM carrier_contracts ct WHERE ct.carrier_id=r.active_carrier_id AND ct.sva_number_id IS NULL"+
+    " EXISTS(SELECT 1 FROM portability_operator_events e WHERE e.portability_request_id=p.id AND e.direction='outbound' AND e.event_type='portability.submit') AS submission_attempt_recorded,"+
+    " EXISTS(SELECT 1 FROM carrier_contracts ct WHERE ct.carrier_id=c.id AND ct.sva_number_id IS NULL"+
     "   AND ct.valid_from<=COALESCE(p.desired_port_date,now()::date)"+
     "   AND (ct.valid_to IS NULL OR ct.valid_to>=COALESCE(p.desired_port_date,now()::date))) AS carrier_contract_ready,"+
     " EXISTS(SELECT 1 FROM tenant_kyc_profiles k WHERE k.tenant_id=p.tenant_id AND k.status='verified') AS kyc_ready,"+
@@ -85,17 +115,18 @@ async function loadTask(store,requestId,config){
     " JOIN tenants t ON t.id=p.tenant_id"+
     " LEFT JOIN operating_markets m ON m.country_code=p.country_code"+
     " LEFT JOIN logical_carrier_routes r ON r.route_key='sva-primary'"+
-    " LEFT JOIN carriers c ON c.id=r.active_carrier_id AND c.kind='sva_host' AND c.enabled"+
+    " LEFT JOIN carriers c ON c.id=COALESCE(p.target_carrier_id,r.active_carrier_id) AND c.kind='sva_host' AND c.enabled"+
     " LEFT JOIN LATERAL ("+
     "   SELECT cc.id,cc.state,cc.auth_mode,cc.secret_ref,cc.settings"+
     "   FROM carrier_connections cc"+
-    "   WHERE cc.carrier_id=r.active_carrier_id AND cc.purpose='api' AND cc.state IN ('ready','active')"+
+    "   WHERE cc.carrier_id=c.id AND cc.purpose='api' AND cc.state IN ('ready','active')"+
+    "   AND (p.target_api_connection_id IS NULL OR cc.id=p.target_api_connection_id)"+
     "   ORDER BY (cc.state='active') DESC,cc.id ASC LIMIT 1"+
     " ) api ON true"+
     " LEFT JOIN LATERAL ("+
     "   SELECT a.adapter_key,a.adapter_version,a.capabilities"+
     "   FROM carrier_adapters a"+
-    "   WHERE a.carrier_id=r.active_carrier_id AND a.enabled"+
+    "   WHERE a.carrier_id=c.id AND a.enabled"+
     "   AND (a.capabilities ? 'portability' OR lower(a.adapter_key) LIKE '%portability%')"+
     "   ORDER BY a.id DESC LIMIT 1"+
     " ) ca ON true"+
@@ -189,6 +220,7 @@ async function callOperator({task,action,request,endpoint,env,fetchImpl,config})
   const secret=secretRef?String(env?.[secretRef]||""):"";
   const authMode=String(task.api_auth_mode||"none").toLowerCase();
   const headers={"Accept":"application/json","Content-Type":"application/json","User-Agent":"PGI-Telecom-Portability/1"};
+  if(action==="submit")headers["Idempotency-Key"]="pgi-portability-"+String(task.id)+"-"+String(task.active_carrier_id);
   if(authMode==="bearer"){
     if(!secret)throw codedError("PORTABILITY_OPERATOR_SECRET_MISSING",true);
     headers.Authorization="Bearer "+secret;
