@@ -14,12 +14,18 @@ const unavailable=reason=>({status:"unavailable",reason});
 // not evidence of no fraud, good retention or a working network.
 export const AUTONOMOUS_TRAFFIC_SQL=`
 WITH scoped AS MATERIALIZED (
- SELECT c.started_at,c.tenant_id
- FROM calls c JOIN tenants t ON t.id=c.tenant_id
- WHERE t.tenant_type<>'internal' AND c.currency='EUR'
- AND c.call_status='connected' AND c.started_at >= $1::timestamptz
- AND c.started_at < $2::timestamptz
- ORDER BY c.started_at,c.id LIMIT 10001
+ SELECT seg.i AS segment,x.started_at,x.tenant_id
+ FROM generate_series(0,$3::int-1) AS seg(i)
+ CROSS JOIN LATERAL (
+  SELECT c.started_at,c.tenant_id
+  FROM calls c JOIN tenants t ON t.id=c.tenant_id
+  WHERE t.tenant_type<>'internal' AND c.currency='EUR' AND c.call_status='connected'
+    AND c.started_at >= $1::timestamptz+seg.i*$4::int*interval '1 hour'
+    AND c.started_at < least($2::timestamptz,$1::timestamptz+(seg.i+1)*$4::int*interval '1 hour')
+  ORDER BY c.started_at,c.id LIMIT 10001
+ ) x
+), overflow AS (
+ SELECT segment FROM scoped GROUP BY segment HAVING count(*)>10000
 ), days AS (
  SELECT floor(extract(epoch FROM (started_at-$1::timestamptz))/86400)::int AS bucket,count(*)::int AS n
  FROM scoped GROUP BY 1
@@ -29,6 +35,7 @@ WITH scoped AS MATERIALIZED (
  FROM scoped GROUP BY tenant_id
 )
 SELECT (SELECT count(*)::int FROM scoped) AS total,
+ (SELECT count(*)::int FROM overflow) AS overflowing_segments,
  COALESCE((SELECT jsonb_agg(jsonb_build_object('bucket',bucket,'n',n) ORDER BY bucket) FROM days),'[]'::jsonb) AS buckets,
  (SELECT count(*) FILTER(WHERE prior>=20)::int FROM tenants_by_period) AS comparable_tenants,
  (SELECT count(*) FILTER(WHERE prior>=20 AND recent*2<=prior)::int FROM tenants_by_period) AS decline_candidates
@@ -38,9 +45,33 @@ export async function collectAutonomousTraffic(store,revenue){
   if(revenue?.schema_version!=="pgi-daily-revenue-assurance/1"||revenue.status==="unavailable"||typeof store?.readSql?.unsafe!=="function")return unavailable("source_unavailable");
   const end=Date.parse(revenue.to_utc),start=end-15*DAY;
   if(!Number.isFinite(end)||end%3600000!==0||revenue.business_unit!=="audiotel_platform"||revenue.currency!=="EUR"||Date.parse(revenue.from_utc)!==end-DAY)return unavailable("window_unavailable");
-  const [r]=await store.readSql.unsafe(AUTONOMOUS_TRAFFIC_SQL,[fmt(start),fmt(end)]);
+  // Each attempt is one consistent SQL statement; never merge partial
+  // snapshots across attempts. One transient retry, no retry of invalid data.
+  let attempts=0,transientRetryUsed=false;
+  async function read(segments,hours){
+   for(;;){
+    attempts++;
+    try{
+     const sql=store.readSql,params=[fmt(start),fmt(end),segments,hours];
+     // Real postgres.js supports begin; use a read-only transaction and a
+     // server-side timeout. Simple test doubles need only unsafe().
+     const query=async tx=>{await tx.unsafe("SET LOCAL statement_timeout = '3500ms'");return tx.unsafe(AUTONOMOUS_TRAFFIC_SQL,params);};
+     const result=typeof sql.begin==="function"?await sql.begin("read only",query):await sql.unsafe(AUTONOMOUS_TRAFFIC_SQL,params);
+     return result[0];
+    }catch(error){
+     const retryable=["40001","40P01","08006","08003","57P01","CONNECTION_CLOSED","CONNECTION_ENDED","CONNECT_TIMEOUT","ETIMEDOUT","ECONNRESET"].includes(error?.code);
+     if(!retryable||transientRetryUsed)throw error;
+     transientRetryUsed=true;
+    }
+   }
+  }
+  let segments=15,hours=24,r=await read(segments,hours);
+  let overflow=count(r?.overflowing_segments);
+  if(overflow===null||overflow>segments)return unavailable("invalid_segment_coverage");
+  if(overflow>0){segments=60;hours=6;r=await read(segments,hours);overflow=count(r?.overflowing_segments);}
+  if(overflow!==0)return unavailable(overflow===null||overflow>segments?"invalid_segment_coverage":"segment_volume_limit_reached");
   const total=count(r?.total),eligible=count(r?.comparable_tenants),decline=count(r?.decline_candidates);
-  if(total===null||total>10000||eligible===null||decline===null||decline>eligible||eligible*20>total||!Array.isArray(r.buckets)||r.buckets.length>15)return unavailable("bounded_or_invalid_history");
+  if(total===null||total>segments*10000||eligible===null||decline===null||decline>eligible||eligible*20>total||!Array.isArray(r.buckets)||r.buckets.length>15)return unavailable("bounded_or_invalid_history");
   const buckets=Array(15).fill(0),seen=new Set();
   for(const x of r.buckets){const i=count(x?.bucket),n=count(x?.n);if(i===null||i>=15||n===null||n===0||seen.has(i))return unavailable("invalid_buckets");seen.add(i);buckets[i]=n;}
   if(buckets.reduce((a,b)=>a+b,0)!==total||count(revenue.scoped_calls)!==buckets[14])return unavailable("snapshot_mismatch");
@@ -49,7 +80,7 @@ export async function collectAutonomousTraffic(store,revenue){
   // completeness or fraud. Use exact integer comparisons.
   const baselineUsable=baseline.every(n=>n>0)&&baselineTotal>=140;
   const unusual=baselineUsable&&buckets[14]*14>=3*baselineTotal;
-  return {status:total?"recorded_history_only":"no_recorded_history",total,comparable_tenants:eligible,decline_candidates:decline,baseline_usable:baselineUsable,unusual_volume_review:unusual,external_completeness_verified:false,fraud_confirmed:false,churn_probability:null};
+  return {status:total?"recorded_history_only":"no_recorded_history",total,query_attempts:attempts,segments,segment_hours:hours,comparable_tenants:eligible,decline_candidates:decline,baseline_usable:baselineUsable,unusual_volume_review:unusual,external_completeness_verified:false,fraud_confirmed:false,churn_probability:null};
  }catch{return unavailable("query_or_consistency_failure");}
 }
 const external=Object.freeze({
