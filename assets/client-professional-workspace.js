@@ -50,6 +50,7 @@ export function clearProfessional(){
 export function renderProfessional({data,metrics,prefs,prefsReady,saveGoal,demo,key}){
  const root=mount();if(!root)return;
  const changed=current?.key!==key,currency=data?.tenant?.default_currency||null,finance=permitted(data,"finance.read",demo);
+ if(metrics&&!finance)metrics={...metrics,finance:false,revenue:null,payout:null};
  current={key,metrics,currency,saveGoal,canSave:finance&&prefsReady&&!!currency&&!demo};
  root.hidden=false;
  $("pgi-client-pro-period").textContent=metrics?"Mois "+metrics.period+" · UTC · données arrêtées au "+date(metrics.to):(demo?"Démonstration · sélection non comparable":"Synthèse mensuelle indisponible ou en cours d’actualisation");
