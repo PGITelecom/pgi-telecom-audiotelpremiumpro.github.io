@@ -13,7 +13,7 @@ function utc(v){
 function day(v){if(typeof v!=="string"||!/^20\d{2}-\d{2}-\d{2}$/.test(v))fail("DATE");return utc(v+"T00:00:00Z");}
 function parisDay(now){if(!(now instanceof Date)||!Number.isFinite(now.getTime()))fail("TIME");const p=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(now).map(x=>[x.type,x.value]));return p.year+"-"+p.month+"-"+p.day;}
 function sum(a){const n=a.reduce((s,x)=>s+BigInt(x),0n);if(n>BigInt(Number.MAX_SAFE_INTEGER)||n< -BigInt(Number.MAX_SAFE_INTEGER))fail("OVERFLOW");return Number(n);}
-function ratio(n,d){return d?Math.floor(n/d*10000):null;}
+function ratio(n,d){return d?Number(BigInt(n)*10000n/BigInt(d)):null;}
 function scope(v){if(v.business_unit!=="audiotel_platform")fail("SCOPE");}
 function list(v,max){if(!Array.isArray(v)||v.length>max)fail("ROWS");return v;}
 const METRICS=["offered","answered","abandoned","failed","other","answered_within_target","answer_wait_samples","answer_wait_seconds","busy_seconds"];
