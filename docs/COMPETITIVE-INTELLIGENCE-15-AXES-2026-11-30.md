@@ -75,3 +75,50 @@ reste non fusionnée jusqu'à décision explicite.
   en recette, mesurer les erreurs et prévoir le retour arrière.
 - Mesurer la qualité, les gains réels et les coûts, sans promettre
   l'absence absolue de panne ou un résultat financier garanti.
+
+
+## Autonomie automatique ajoutée le 30 novembre 2026
+
+Le rapport de secours déjà planifié appelle automatiquement le module
+autonomous-competitive-operations.mjs après les collectes existantes.
+Aucun nouveau cron, aucune tâche ChatGPT modifiée. Les quinze axes sont
+classés à chaque exécution ; huit disposent de contrôles internes
+automatiques, complets uniquement pour le contrôle documentaire visé ou
+partiels selon la disponibilité des sources :
+
+- profit et litiges : réutilisation des instantanés existants de contribution
+  et d'échéances, sans prétendre vérifier une créance ou un bénéfice net ;
+- fidélisation : deux périodes de sept jours UTC de trafic connecté enregistré
+  précédant le dernier jour, agrégats anonymes, candidats à la revue uniquement ;
+- risque : comparaison du dernier jour aux 14 jours précédents, signal
+  de volume inhabituel si la base est suffisante, jamais une fraude confirmée ;
+- rétablissement et connecteurs : routes enregistrées et disponibilité
+  documentaire d'un secours, sans exécuter de bascule ;
+- support et performance : compteurs de la plateforme existants, sans les
+  assimiler à des données client individuelles ou à un SLA.
+
+Une lecture supplémentaire, bornée à 10 001 appels, permet la comparaison
+sur 15 jours. Au-delà de 10 000 appels, ou en cas de divergence avec le
+périmètre du bilan financier, l'historique est déclaré indisponible.
+Le résultat ne contient aucun identifiant client. Le découpage utilise
+des durées UTC fixes et le cutoff du bilan de 20 h, y compris au fallback.
+Aucune donnée absente n'est transformée en preuve de bon fonctionnement.
+
+Les sept autres axes (cash, sales, offer, network, recovery, regulatory,
+competition) sont suivis automatiquement pour leur manque de sources
+qualifiées, mais ne font pas encore l'objet d'une collecte automatique.
+Ils restent bloqués tant que leurs adaptateurs et sources authentifiées
+ne sont pas raccordés ; le programme de revue documentaire existant
+reste utilisable à la demande. Les alertes et états des quinze axes
+rejoignent le journal audit_log existant et sa déduplication transactionnelle,
+sans nouvelle table. En cas d'échec, la section est isolée du rapport existant.
+
+Six scénarios unitaires du module ont été exécutés sur le code relu depuis
+GitHub dans un moteur JavaScript isolé, avec simulation SQL et SHA-256 ;
+la CI Node vérifie les vrais imports et le moteur de hachage. Les nouveaux
+tests sont inclus dans la suite générale et la vérification de release.
+Aucune exécution sur Neon ni validation de performance en production.
+Le programme deviendra actif au prochain cycle du bilan existant après
+un déploiement autorisé, à condition que ce bilan soit configuré et actif.
+Les paiements, changements de tarifs, communications externes et
+changements réseau ne sont jamais auto-autorisés par ce module.
