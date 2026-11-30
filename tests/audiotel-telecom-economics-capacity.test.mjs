@@ -20,7 +20,8 @@ const capacity=(override={})=>({
 test("direct payout model: own fee only, never count editor funds twice",()=>{
  const x=evaluateAudiotelUnitEconomics(economics());
  assert.equal(x.audiotel_contribution_micros_per_min,90000);
- assert.equal(x.meets_seven_cent_reference,true);
+ assert.equal(x.meets_target_margin,null);
+ assert.equal(evaluateAudiotelUnitEconomics(economics({target_margin_micros_per_min:80000})).meets_target_margin,true);
  assert.equal(x.monthly_contribution_minor,90000);
  assert.equal(x.monthly_arcep_reference_reserve_minor,167);
  assert.equal(x.estimated_result_before_taxes_minor,59833);
@@ -45,7 +46,8 @@ test("gross flow requires a distinct model and does not authorize legal handling
   professional_due_micros_per_min:190000
  });
  assert.equal(x.audiotel_contribution_micros_per_min,60000);
- assert.equal(x.meets_seven_cent_reference,false);
+ assert.equal(x.meets_target_margin,null);
+ assert.equal(evaluateAudiotelUnitEconomics({...base,target_margin_micros_per_min:100000}).meets_target_margin,false);
  assert.equal(x.own_taxable_turnover_minor,null);
  assert.throws(()=>evaluateAudiotelUnitEconomics({
   ...base,professional_due_micros_per_min:190000
