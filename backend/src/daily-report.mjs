@@ -4,6 +4,7 @@ import {collectWholesaleExceptions} from "./wholesale-exceptions.mjs";
 import {collectDailyRevenueAssurance,revenueAssuranceLines} from "./daily-revenue-assurance.mjs";
 import {coordinateDailyIntelligence,intelligenceReportLines} from "./intelligence-engine.mjs";
 import {persistIntelligenceReview} from "./intelligence-journal.mjs";
+import {competitiveDailyLines} from "./competitive-intelligence.mjs";
 
 const TZ="Europe/Paris";
 const RUN_HOURS=new Set([20,21]);
@@ -116,6 +117,7 @@ export function buildDailyReportText(date,snapshot={}){
     ...wholesaleExceptionLines(snapshot.wholesale_exceptions),
     ...revenueAssuranceLines(snapshot.revenue_assurance),
     ...intelligenceReportLines(snapshot.intelligence),
+    ...competitiveDailyLines(snapshot),
     "Données externes",
     "HubSpot : les tickets PGI restent synchronisés lorsque l intégration CRM est configurée. Ce bilan de secours utilise Neon comme source opérationnelle.",
     unavailable("Google Search Console"),
