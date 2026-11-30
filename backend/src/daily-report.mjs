@@ -5,6 +5,7 @@ import {collectDailyRevenueAssurance,revenueAssuranceLines} from "./daily-revenu
 import {coordinateDailyIntelligence,intelligenceReportLines} from "./intelligence-engine.mjs";
 import {persistIntelligenceReview} from "./intelligence-journal.mjs";
 import {competitiveDailyLines} from "./competitive-intelligence.mjs";
+import {collectCustomerOperations,customerOperationsLines} from "./customer-operations-cron.mjs";
 import {collectAutonomySources,sourceObservations,attachAutonomyObservations,autonomyOutcomeLines} from "./autonomous-source-observations.mjs";
 import {collectAutonomousTraffic,coordinateAutonomousAxes,mergeAutonomousJournal,autonomousAxesLines} from "./autonomous-competitive-operations.mjs";
 
@@ -122,6 +123,7 @@ export function buildDailyReportText(date,snapshot={}){
     ...competitiveDailyLines(snapshot),
     ...autonomousAxesLines(snapshot.autonomous_axes),
     ...autonomyOutcomeLines(snapshot.intelligence),
+    ...customerOperationsLines(snapshot.customer_operations),
     "Données externes",
     "HubSpot : les tickets PGI restent synchronisés lorsque l intégration CRM est configurée. Ce bilan de secours utilise Neon comme source opérationnelle.",
     unavailable("Google Search Console"),
@@ -145,6 +147,7 @@ export async function runDailyReportCron({store,config,now=new Date()}){
   if(!store||typeof store.dailyReportSnapshot!=="function")return {ok:false,skipped:true,reason:"snapshot_unavailable",...schedule};
   const snapshot=await store.dailyReportSnapshot({date:schedule.date});
   const [wholesale,wholesaleExceptions,revenueAssurance]=await Promise.all([collectDailyWholesaleReport(store),collectDailyWholesaleExceptions(store),collectDailyRevenueAssurance(store,now)]);
+  const customerOperations=await collectCustomerOperations(store);
   let intelligence=null,autonomousAxes=null;
   try{intelligence=coordinateDailyIntelligence({date:schedule.date,revenue:revenueAssurance,exceptions:wholesaleExceptions,wholesale});}catch{/* Isolate this optional section from the existing report. */}
   try{
@@ -157,7 +160,7 @@ export async function runDailyReportCron({store,config,now=new Date()}){
     intelligence={...intelligence,persistent_journal_written:journal.persisted,persistent_journal_status:journal.status};
   }
   const subject="Bilan PGI Telecom | "+frDate(schedule.date);
-  const text=buildDailyReportText(schedule.date,{...snapshot,wholesale,wholesale_exceptions:wholesaleExceptions,revenue_assurance:revenueAssurance,intelligence,autonomous_axes:autonomousAxes});
+  const text=buildDailyReportText(schedule.date,{...snapshot,wholesale,wholesale_exceptions:wholesaleExceptions,revenue_assurance:revenueAssurance,intelligence,autonomous_axes:autonomousAxes,customer_operations:customerOperations});
   const key="bilan-pgi-"+schedule.date;
   const result=await sendDailyReportEmail(config,{to:recipient,subject,text,idempotencyKey:key});
   return {ok:true,skipped:false,date:schedule.date,hour:schedule.hour,retry:schedule.retry,idempotency_key:key,message_id:result.message_id||null};
