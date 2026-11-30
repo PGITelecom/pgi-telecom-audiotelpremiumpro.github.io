@@ -3,6 +3,7 @@
 // The recovery operation may read the canonical PGI ledger through its existing
 // bounded read-only adapter. No evidence is promoted to a verified fact.
 import {createHash} from "node:crypto";
+import {reviewCompetitiveProgram} from "./competitive-intelligence.mjs";
 import {forecastRecordedContribution,reviewCustomerEconomics,prepareRecoveryCase} from "./intelligence-engine.mjs";
 import {reviewServicePerformance,reviewSettlementCalendar,reviewCarrierQualityCost} from "./service-performance-assurance.mjs";
 import {validateCarrierProfile} from "./carrier-profile-validation.mjs";
@@ -55,7 +56,7 @@ async function recoverRevenue(store,input){
   next_action:disputed.length?"review_contract_and_complete_authenticated_statement_before_drafting_claim":"verify_statement_coverage_and_bank_settlement",
   claim_is_verified_receivable:false,publisher_or_pgi_allocation_verified:false,bank_receipt_verified:false,complaint_sent:false,payout_authorized:false});
 }
-export const TELECOM_REVIEW_OPERATIONS=Object.freeze(["carrier_profile","normalize_profile_export","supplier_comparison","margin","invoice_audit","revenue_recovery","carrier_switch","portability_review","number_inventory","number_reuse","capacity","contract_calendar","risk_trend","signaletique","mgit","voice_flow","direct_payout","economic_routing","volume_tiers","service_performance","settlement_calendar","carrier_quality_cost","contribution_forecast","customer_economics","recovery_case"]);
+export const TELECOM_REVIEW_OPERATIONS=Object.freeze(["carrier_profile","normalize_profile_export","supplier_comparison","margin","invoice_audit","revenue_recovery","carrier_switch","portability_review","number_inventory","number_reuse","capacity","contract_calendar","risk_trend","signaletique","mgit","voice_flow","direct_payout","economic_routing","volume_tiers","service_performance","settlement_calendar","carrier_quality_cost","contribution_forecast","customer_economics","recovery_case","competitive_program"]);
 export async function reviewTelecomAutonomy(store,request={}){
  shape(request,["operation","input"],"REQUEST");
  if(!TELECOM_REVIEW_OPERATIONS.includes(request.operation)||!obj(request.input))bad("OPERATION");
@@ -94,6 +95,7 @@ export async function reviewTelecomAutonomy(store,request={}){
   case "contribution_forecast":result=forecastRecordedContribution(p);break;
   case "customer_economics":result=reviewCustomerEconomics(p);break;
   case "recovery_case":result=prepareRecoveryCase(p);break;
+  case "competitive_program":result=await reviewCompetitiveProgram(p,async(operation,input)=>(await reviewTelecomAutonomy(store,{operation,input})).result);break;
   default:bad("OPERATION");
  }
  return Object.freeze({schema_version:"pgi-telecom-autonomy-review/1",operation:request.operation,mode:"read_only_review",result,
