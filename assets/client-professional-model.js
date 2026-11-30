@@ -46,3 +46,19 @@ export function csvReport(m){
  const cell=v=>{if(v==null)return "";const s=String(v);return '"'+s.replaceAll('"','""')+'"';};
  return "\ufeff"+[["Indicateur","Valeur"],["Période UTC",m.period],["Début",m.from],["Arrêté au",m.to],["Appels",m.calls],["Décrochés",m.connected],["Abandons",m.abandoned],["Minutes facturables",m.minutes],["Devise",m.currency],...(m.finance?[["Montant service TTC",m.revenue],["Net HT rapproché/payable/payé sur appels de la période",m.payout]]:[]),["Nature","Synthèse informative, non facture ni preuve de paiement"]].map(r=>r.map(cell).join(";")).join("\r\n");
 }
+
+export function customerNextAction(x,demo=false){
+ const action=(title,detail,anchor)=>({title,detail,anchor});
+ if(x?.user?.email_verified===false)return action("Vérifier mon adresse e-mail","Sécuriser votre accès avant de poursuivre.", "client-activation-premium");
+ if(x?.tenant?.kyc_status&&x.tenant.kyc_status!=="verified")return action("Finaliser mon identité","Consulter les validations nécessaires à la mise en service.","client-activation-premium");
+ if(permitted(x,"incidents.read",demo)&&(x?.service_incidents||[]).some(i=>!["resolved","closed"].includes(i.status)&&["critical","high"].includes(i.severity)))return action("Examiner un incident de service","Suivre le dossier auprès du support.","client-service-center");
+ if(permitted(x,"routing.read",demo)&&(x?.portability_requests||[]).some(r=>r.status==="awaiting_documents"||["action_required","failed"].includes(r.automation_state)))return action("Compléter mon dossier de portabilité","Vérifier les prochaines démarches dans le suivi.","client-routing");
+ if(permitted(x,"finance.read",demo)&&x?.billing_summary?.premium_call_access===false)return action("Vérifier mon abonnement","Consulter les informations de facturation et d’accès.","client-finance");
+ if(x?.tenant?.status==="pending")return action("Suivre ma mise en service","La validation du compte et de l’opérateur reste nécessaire.","client-activation-premium");
+ if(permitted(x,"analytics.read",demo))return action("Examiner mes performances","Comparer les périodes et identifier les améliorations possibles.","client-analytics");
+ return action("Consulter mon espace","Aucun blocage prioritaire identifié dans les données accessibles.","client-overview");
+}
+export function exportableMetrics(m,x,demo=false){
+ if(!m)return null;
+ return m.finance&&!permitted(x,"finance.export",demo)?{...m,finance:false,revenue:null,payout:null}:m;
+}
