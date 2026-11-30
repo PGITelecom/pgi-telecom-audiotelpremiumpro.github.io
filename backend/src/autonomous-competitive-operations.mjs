@@ -80,12 +80,12 @@ export async function collectAutonomousTraffic(store,revenue){
   // completeness or fraud. Use exact integer comparisons.
   const baselineUsable=baseline.every(n=>n>0)&&baselineTotal>=140;
   // Robust dispersion guard supplements the original three-times-mean rule.
-  // Recomputed from each comparable window; never auto-relaxes the old rule.
+  // Recomputed from each comparable window; never suppresses the old signal.
   const sorted=[...baseline].sort((a,b)=>a-b),median=(sorted[6]+sorted[7])/2;
   const deviations=baseline.map(n=>Math.abs(n-median)).sort((a,b)=>a-b),mad=(deviations[6]+deviations[7])/2;
   const threshold=baselineUsable?Math.ceil(Math.max(3*baselineTotal/14,median+6*mad)):null;
-  const unusual=baselineUsable&&buckets[14]>=threshold;
-  return {status:total?"recorded_history_only":"no_recorded_history",total,query_attempts:attempts,segments,segment_hours:hours,comparable_tenants:eligible,decline_candidates:decline,baseline_usable:baselineUsable,adaptive_review_threshold:threshold,unusual_volume_review:unusual,external_completeness_verified:false,fraud_confirmed:false,churn_probability:null};
+  const unusual=baselineUsable&&buckets[14]*14>=3*baselineTotal;
+  return {status:total?"recorded_history_only":"no_recorded_history",total,query_attempts:attempts,segments,segment_hours:hours,comparable_tenants:eligible,decline_candidates:decline,baseline_usable:baselineUsable,adaptive_review_threshold:threshold,robust_confirmation:baselineUsable&&buckets[14]>=threshold,unusual_volume_review:unusual,external_completeness_verified:false,fraud_confirmed:false,churn_probability:null};
  }catch{return unavailable("query_or_consistency_failure");}
 }
 const external=Object.freeze({
