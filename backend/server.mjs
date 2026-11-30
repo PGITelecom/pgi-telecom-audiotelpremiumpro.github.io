@@ -22,6 +22,7 @@ import {planVoiceEdge} from "./src/voice-edge-plan.mjs";
 import {voiceRiskSnapshot} from "./src/voice-risk-review.mjs";
 import {startWorkers} from "./src/workers.mjs";
 import {runCustomerOperationsCron} from "./src/customer-operations-cron.mjs";
+import {executiveWorkspace} from "./src/executive-workspace.mjs";
 import {createPortabilityQueueHandlers} from "./src/portability-automation.mjs";
 import {createOutboundPortabilityQueueHandlers} from "./src/outbound-portability-automation.mjs";
 import {webauthnConfigured,publicPasskeyOptions,verifyWebAuthnState,validateWebAuthnRegistration,verifyWebAuthnAssertion} from "./src/webauthn.mjs";
@@ -1983,6 +1984,10 @@ export function createBackend(options={}){
         return done(res,metrics,started,"platform.overview",200,await store.wholesaleOverview());
       }
 
+      if(method==="GET"&&pathname==="/api/v1/platform/executive-workspace"){
+        requireRole(actor,["admin","finance","readonly"]);
+        return done(res,metrics,started,"platform.executive_workspace",200,await executiveWorkspace(store));
+      }
       if(method==="GET"&&pathname==="/api/v1/platform/control-tower"){
         requireRole(actor,["admin","finance","readonly"]);
         return done(res,metrics,started,"platform.control_tower",200,await store.controlTowerOverview());
