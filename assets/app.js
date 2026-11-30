@@ -43,7 +43,7 @@ state.eventSource=null;}
 function clearProductionData(){
 if(RUNTIME.mode!=="production")return;allCalls=[];experts=[];carriers=[];state.system=null;state.route=null;state.wholesale=null;state.serverSummary=null;state.previousSummary=null;state.serverAnalytics=null;state.serverReconciliation=null;state.cdrSampleTruncated=false;setProductionLive({});render();}
 function requireProductionLogin(message){
-if(RUNTIME.mode!=="production")return;state.authUser=null;stopProductionEvents();var logout=$("logout-btn");if(logout)logout.hidden=true;clearProductionData();showLogin(message||"Session requise. Saisissez vos identifiants administrateur.");}
+if(RUNTIME.mode!=="production")return;state.authUser=null;cockpitProPayload=null;window.dispatchEvent(new Event("pgi:executive-logout"));stopProductionEvents();var logout=$("logout-btn");if(logout)logout.hidden=true;clearProductionData();showLogin(message||"Session requise. Saisissez vos identifiants administrateur.");}
 async function logoutProduction(){
 if(RUNTIME.mode!=="production"||!window.PGIApi)return;var button=$("logout-btn");if(button)button.disabled=true;try{await window.PGIApi.logout();}catch(e){}
 finally{
@@ -326,7 +326,7 @@ var data=cockpitAnalytics(rows),m=currentAggregate(rows),weekNames=["","Lun","Ma
 return hours.find(function(x){return Number(x.hour)===i;})||{hour:i,calls_total:0};});renderMetricBars("cockpit-hour-bars",fullHours,function(x){return x.calls_total;},function(x){return pad(x.hour)+"h";},function(x,v){return nfmt(v);});var fullDays=Array.from({length:7},function(_,i){
 return days.find(function(x){return Number(x.weekday)===i+1;})||{weekday:i+1,calls_total:0};});renderMetricBars("cockpit-weekday-bars",fullDays,function(x){return x.calls_total;},function(x){return weekNames[x.weekday];},function(x,v){return nfmt(v);});var total=Math.max(1,m.calls),connected=Math.max(0,m.connected),abandoned=Math.max(0,m.abandoned),failed=Math.max(0,m.failed);var p1=connected/total*100,p2=(connected+abandoned)/total*100;var donut=$("cockpit-status-donut");if(donut)donut.style.background="conic-gradient(var(--green) 0 "+p1.toFixed(2)+"%,var(--amber) "+p1.toFixed(2)+"% "+p2.toFixed(2)+"%,var(--red) "+p2.toFixed(2)+"% 100%)";setText("cockpit-status-total",nfmt(m.calls));var legend=$("cockpit-status-legend");if(legend)legend.innerHTML=[
 ["Aboutis",connected,"var(--green)"],["Abandons",abandoned,"var(--amber)"],["Échecs",failed,"var(--red)"]
-].map(function(x){return '<div><i style="--dot:'+x[2]+'"></i><span>'+x[0]+'</span><strong>'+nfmt(x[1])+' • '+nfmt(x[1]/total*100,1)+'%</strong></div>';}).join("");renderMetricBars("cockpit-duration-bars",data.durations||[],function(x){return x.calls_total;},function(x){return x.dimension_label;},function(x,v){return nfmt(v);});renderMetricBars("cockpit-expert-bars",(data.experts||[]).slice(0,7),function(x){return x.expected_payout==null?x.calls_total:x.expected_payout;},function(x){return x.dimension_label;},function(x,v){return x.expected_payout==null?nfmt(x.calls_total)+" appels":money(v);});renderMetricBars("cockpit-carrier-bars",(data.carriers||[]).slice(0,7),function(x){return x.calls_total;},function(x){return x.dimension_label;},function(x,v){return nfmt(v)+" appels";});renderCockpitPro({data:data,m:m,q:currentQuality(rows),currency:state.marketCurrency||"EUR",rows:rows});var sampleNote=$("analytics-sample-note");if(sampleNote){
+].map(function(x){return '<div><i style="--dot:'+x[2]+'"></i><span>'+x[0]+'</span><strong>'+nfmt(x[1])+' • '+nfmt(x[1]/total*100,1)+'%</strong></div>';}).join("");renderMetricBars("cockpit-duration-bars",data.durations||[],function(x){return x.calls_total;},function(x){return x.dimension_label;},function(x,v){return nfmt(v);});renderMetricBars("cockpit-expert-bars",(data.experts||[]).slice(0,7),function(x){return x.expected_payout==null?x.calls_total:x.expected_payout;},function(x){return x.dimension_label;},function(x,v){return x.expected_payout==null?nfmt(x.calls_total)+" appels":money(v);});renderMetricBars("cockpit-carrier-bars",(data.carriers||[]).slice(0,7),function(x){return x.calls_total;},function(x){return x.dimension_label;},function(x,v){return nfmt(v)+" appels";});renderCockpitPro({data:data,m:m,q:currentQuality(rows),currency:state.marketCurrency||"EUR",rows:rows,executive:{authorized:RUNTIME.mode!=="production"||!!state.authUser,demo:RUNTIME.mode!=="production",fresh:!!state.serverSummary&&state.diagnostics.apiStatus==="ok",metrics:m,currency:state.marketCurrency,market:state.market,period:state.period,syncedAt:state.lastSyncAt}});var sampleNote=$("analytics-sample-note");if(sampleNote){
 sampleNote.hidden=!state.cdrSampleTruncated;sampleNote.textContent=state.cdrSampleTruncated
 ?"Agrégats serveur exacts. Certains détails CDR restent limités aux 1 000 appels récents."
 :"Les analyses affichées couvrent toute la période sélectionnée.";}
@@ -529,20 +529,11 @@ if(RUNTIME.mode==="production")import("./direct-sva-cockpit-entry.js").then(m=>m
 break;
 }
 }
-var executiveWorkspacePromise=null,executiveWorkspaceModule=null,executiveWorkspaceContext=null;
-function updateExecutiveWorkspace(rows){
-var authorized=RUNTIME.mode!=="production"||!!(state.authUser&&["admin","finance","readonly"].includes(state.authUser.role));
-if(!authorized){executiveWorkspaceContext={authorized:false};if(executiveWorkspaceModule)executiveWorkspaceModule.renderExecutiveWorkspace(executiveWorkspaceContext);return;}
-if(state.activeView!=="overview")return;
-executiveWorkspaceContext={authorized:authorized,demo:RUNTIME.mode!=="production",fresh:RUNTIME.mode==="production"&&state.diagnostics.apiStatus==="ok"&&!!state.serverSummary,metrics:currentAggregate(rows),currency:state.marketCurrency||"EUR",market:state.market,period:state.period,syncedAt:state.lastSyncAt?new Date(state.lastSyncAt).toISOString():null};
-if(executiveWorkspaceModule){executiveWorkspaceModule.renderExecutiveWorkspace(executiveWorkspaceContext);return;}
-if(!executiveWorkspacePromise)executiveWorkspacePromise=import("./executive-workspace.js").then(function(m){executiveWorkspaceModule=m;if(executiveWorkspaceContext)m.renderExecutiveWorkspace(executiveWorkspaceContext);}).catch(function(){executiveWorkspacePromise=null;});
-}
 function render(){
 var started=performance.now();
 var rows=filteredCalls();
 renderActiveView(rows);
-updateExecutiveWorkspace(rows);
+
 var now=new Date();
 state.diagnostics.lastRenderMs=Math.max(0,performance.now()-started);
 var syncDate=RUNTIME.mode==="production"&&state.lastSyncAt?new Date(state.lastSyncAt):now;
