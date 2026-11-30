@@ -1,3 +1,4 @@
+import {canResolveVoiceIncident} from "./voice-incident-evidence.mjs";
 
 import {writeExperienceRollup,writeTenantDailyRollup,writeVoiceCarrierHealthRollup,writeTenantVoiceDailyRollup,writeSipCodeRollup,writeQualityRollup,writeDashboardDimensionRollups,writeHourlyRollup,refreshHourlyRollupsForCalls} from "./store-postgres-rollups.mjs";
 import {createHash} from "node:crypto";
@@ -780,6 +781,7 @@ export class PostgresStore{
       " COALESCE(sum(r.calls_connected),0)::bigint AS calls_connected,COALESCE(sum(r.pdd_samples),0)::bigint AS pdd_samples,"+
       " COALESCE(sum(r.high_pdd_calls),0)::bigint AS high_pdd_calls,COALESCE(sum(r.quality_samples),0)::bigint AS quality_samples,"+
       " COALESCE(sum(r.network_affected_calls),0)::bigint AS network_affected_calls,COALESCE(sum(r.sip_5xx_calls),0)::bigint AS sip_5xx_calls"+
+      ", max(r.bucket_start) FILTER(WHERE r.bucket_start=date_trunc('hour',now())-interval '1 hour') AS latest_completed_bucket, sum(r.calls_total) FILTER(WHERE r.bucket_start=date_trunc('hour',now())-interval '1 hour')::bigint AS recovery_calls_total, sum(r.calls_connected) FILTER(WHERE r.bucket_start=date_trunc('hour',now())-interval '1 hour')::bigint AS recovery_calls_connected, sum(r.pdd_samples) FILTER(WHERE r.bucket_start=date_trunc('hour',now())-interval '1 hour')::bigint AS recovery_pdd_samples, sum(r.high_pdd_calls) FILTER(WHERE r.bucket_start=date_trunc('hour',now())-interval '1 hour')::bigint AS recovery_high_pdd_calls, sum(r.quality_samples) FILTER(WHERE r.bucket_start=date_trunc('hour',now())-interval '1 hour')::bigint AS recovery_quality_samples, sum(r.network_affected_calls) FILTER(WHERE r.bucket_start=date_trunc('hour',now())-interval '1 hour')::bigint AS recovery_network_affected_calls, sum(r.sip_5xx_calls) FILTER(WHERE r.bucket_start=date_trunc('hour',now())-interval '1 hour')::bigint AS recovery_sip_5xx_calls"+
       " FROM voice_carrier_health_hourly_sharded r JOIN carriers c ON c.id=r.carrier_id"+
       " WHERE r.carrier_role='host' AND r.bucket_start>=date_trunc('hour',now())-interval '1 hour'"+
       " GROUP BY r.market_id,r.carrier_id,c.name"
@@ -807,7 +809,7 @@ export class PostgresStore{
         };
         for(const type of types){
           const open=await tx.unsafe(
-            "SELECT id,severity FROM telecom_incidents WHERE incident_type=$1 AND carrier_role='host' AND carrier_id=$2 AND market_id=$3 AND state='open' LIMIT 1",
+            "SELECT id,severity,last_detected_at FROM telecom_incidents WHERE incident_type=$1 AND carrier_role='host' AND carrier_id=$2 AND market_id=$3 AND state='open' LIMIT 1",
             [type,row.carrier_id,row.market_id]
           );
           if(conditions[type]){
@@ -824,16 +826,14 @@ export class PostgresStore{
               );
               changes.push({event:"voice.incident",id:Number(created[0].id),type,severity,carrier:row.carrier});
             }
-          }else if(open[0]){
+          }else if(open[0]&&canResolveVoiceIncident(type,{latest_completed_bucket:raw.latest_completed_bucket,
+            calls_total:raw.recovery_calls_total,calls_connected:raw.recovery_calls_connected,pdd_samples:raw.recovery_pdd_samples,high_pdd_calls:raw.recovery_high_pdd_calls,quality_samples:raw.recovery_quality_samples,network_affected_calls:raw.recovery_network_affected_calls,sip_5xx_calls:raw.recovery_sip_5xx_calls},open[0].last_detected_at)){
             await tx.unsafe("UPDATE telecom_incidents SET state='resolved',resolved_at=now(),last_detected_at=now() WHERE id=$1",[open[0].id]);
             changes.push({event:"voice.incident.resolved",id:Number(open[0].id),type,carrier:row.carrier});
           }
         }
       }
-      const stale=await tx.unsafe(
-        "UPDATE telecom_incidents SET state='resolved',resolved_at=now() WHERE state='open' AND last_detected_at<now()-interval '90 minutes' RETURNING id,incident_type"
-      );
-      for(const row of stale)changes.push({event:"voice.incident.resolved",id:Number(row.id),type:row.incident_type});
+      // No automatic closure on silence: absent or insufficient telemetry is unresolved.
     });
     for(const change of changes)this.eventBus.publish(change.event,change);
     return changes;
