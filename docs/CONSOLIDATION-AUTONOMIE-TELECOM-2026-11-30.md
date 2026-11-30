@@ -227,3 +227,35 @@ et les contrôles ne doivent pas être confondus avec une garantie absolue
 d'absence d'erreurs. Les tests de régression sont inclus dans la CI.
 Aucun changement des pages, des styles, du schéma de base ou de la
 configuration de production.
+
+## Pilotage économique coordonné
+
+Le module intelligence-engine.mjs produit un plan d'action hiérarchisé
+à partir des trois snapshots déjà collectés par le bilan de secours :
+contribution des appels, exceptions de règlement/contrat, routes opérateurs.
+Aucune lecture supplémentaire de la base ni nouveau cron. Les erreurs
+de cette section ne bloquent pas le bilan existant. Les identifiants
+déterministes et le journal de couverture sont retournés dans le résultat ;
+ils ne constituent pas encore un journal persistant multi-exécution.
+Les montants des différentes catégories de risque ne sont jamais additionnés,
+car les périmètres peuvent se recouper.
+
+Trois nouvelles revues authentifiées :
+- contribution_forecast : scénario bas/central/haut calculé sur 28 jours
+  consécutifs de données comparables et déclarées complètes ; pas une
+  prévision garantie de chiffre d'affaires ou de bénéfice net.
+- customer_economics : contribution, recette propre par numéro-jour actif,
+  valeur illustrative à partir d'une durée observée et d'un coût
+  d'acquisition fournis ; baisse de trafic = signal à examiner, pas
+  probabilité de départ. Aucune substitution des valeurs manquantes.
+- recovery_case : dossier de rapprochement reproductible avec écarts
+  bruts, référence de relevé et liste des pièces à vérifier. Aucun envoi,
+  créance certifiée ou recouvrement automatique.
+
+Ces trois revues sont disponibles à la demande ; leur alimentation
+automatique exige une collecte fiable des coûts, historiques, acquisitions,
+relevés et contrats. Les connexions réelles des opérateurs et la persistance
+du journal restent à implémenter après qualification des données.
+Aucun écran, abonnement, migration de production, changement de tarif,
+envoi de réclamation ni activation réseau. Les tests de régression sont
+intégrés aux contrôles de release.
