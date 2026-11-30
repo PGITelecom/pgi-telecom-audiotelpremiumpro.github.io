@@ -82,3 +82,52 @@ Aucune donnée réelle ni secret dans les jeux d'essai. Ne pas considérer une
 création de branche, un commit ou une PR comme un succès de CI, une preuve de
 disponibilité ou une autorisation de mise en production. Vérifier les résultats
 de Quality & Security, les imports et les conflits avant toute fusion.
+
+## Renforcement complémentaire avant mise en production
+
+L'API interne POST /api/v1/platform/wholesale/autonomy-review utilise le
+contrôle de rôle admin et CSRF existant. Le module Control Tower chargé à
+la demande exporte reviewTelecomAutonomy(operation,input). Aucune nouvelle
+page ni commande visible ; aucune modification du shell initial ni des CSS.
+Les opérations sont strictement sélectionnées par une liste fermée :
+
+- carrier_profile, normalize_profile_export, supplier_comparison ;
+- margin, invoice_audit, revenue_recovery ;
+- carrier_switch, portability_review, number_inventory, number_reuse ;
+- capacity, contract_calendar, risk_trend, signaletique, mgit ;
+- voice_flow, direct_payout, economic_routing, volume_tiers.
+
+Le service de revue utilise les moteurs existants, sans nouveau SDK ni
+connexion réseau. Revenue recovery peut lire les attentes PGI stockées, dans
+la fenêtre bornée du rapprochement existant ; les relevés transmis restent à
+authentifier. Les opérations purement documentaires ne permettent aucune
+mutation. Les montants HT sont des micro-euros entiers ; la rémunération
+propre est distincte des fonds éditeurs. Les frais réels, la complétude des
+contrats et usages, les relevés et encaissements restent à vérifier.
+Le résultat de marge avant impôts n'est pas un bénéfice personnel net.
+
+Les workers de portabilité entrante et sortante ont des barrières durables
+avant les POST opérateurs. L'entrée épingle le fournisseur et la connexion ;
+la sortie distingue la référence de chaque action de celle d'un RIO ou port
+antérieur. En cas d'incertitude, aucun nouveau POST automatique n'est permis.
+La levée du blocage exige une réconciliation indépendante avec le fournisseur ;
+les cas ambigus historiques ne sont pas déclarés automatiquement résolus.
+Les tests utilisent des doubles SQL et HTTP, sans appels opérateurs.
+Les dates de réutilisation des numéros sont documentaires, jamais supposées.
+Le moteur de risque détecte des écarts de volume sur historique comparable,
+sans qualifier une fraude ni bloquer automatiquement une ligne.
+
+Les trois images Docker de l'application incluent uniquement les modules
+purs télécom nécessaires au serveur. Aucune installation d'un hôte voix.
+Les tests de régression sont inclus dans la CI et les vérifications de release.
+Le contrôle du pied de page mobile vérifie les vraies déclarations CSS plutôt
+qu'un ancien commentaire ; le CSS reste inchangé. Le seuil de poids du shell
+n'a pas été augmenté.
+
+Restent hors de cette release préparatoire : contrats et accès opérateurs
+réels, authentification des relevés et taux, collecte des flux de facturation,
+preuves bancaires, raccordement SIP/WebRTC/MGIT, arbitrage réglementaire,
+automatisation des réclamations et planification des contrôles périodiques.
+La nouvelle API n'effectue ni activation, ni bascule, ni envoi de réclamation.
+La mise en production du logiciel et le lancement commercial sont deux
+décisions distinctes. Ne jamais lever un verrou sur la seule foi d'un test CI.
