@@ -97,7 +97,8 @@ export function assessAudiotelWholesaleDrafts(input={}){
     annual_arcep_fee_minor_per_block:s.arcep_annual_fee_per_block_minor
    });
   }
-  const status=gaps.length===0&&economics?
+  const globalMinimumConflict=offer.price.global_minimum_minutes_per_month>0||offer.price.global_minimum_shortfall_fee_minor>0;
+  const status=globalMinimumConflict?"operator_global_minimum_conflict":gaps.length===0&&economics?
    "commercially_comparable_unverified":
    payoutRefusal?"direct_payout_refusal_owner_review_required":
    !noIndividualMinimum||!noIndividualCommitment?
