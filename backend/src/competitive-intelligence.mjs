@@ -105,7 +105,7 @@ export async function reviewCompetitiveProgram(input,reviewExisting){
   if(!own(input.sections,axis)){sections[axis]=result("not_supplied");continue;}
   const p=input.sections[axis];let r;
   switch(axis){
-   case "profit":{const a=rows(p,30);const reviewed=[];const seen=new Set();for(const v of a){if(!obj(v))bad("SHAPE");const id=ref(v.carrier_reference)+":"+String(v.period);if(seen.has(id))bad("DUPLICATE_REFERENCE");seen.add(id);reviewed.push(await reviewExisting("margin",scoped(v)));}r=result(!reviewed.length?"insufficient_evidence":reviewed.some(v=>v.alerts.length)?"margin_review":"documentary_review",{reviews:reviewed});break;}
+   case "profit":{const a=rows(p,30);const reviewed=[];const seen=new Set();for(const v of a){if(!obj(v))bad("SHAPE");const grouped=own(v,"margin");if(grouped)shape(v,["scope_kind","scope_reference","margin"]);const m=grouped?v.margin:v;if(!obj(m))bad("SHAPE");const kind=grouped?v.scope_kind:"carrier";if(!["carrier","customer","number","tariff_tier"].includes(kind))bad("MARGIN_SCOPE");const reference=ref(grouped?v.scope_reference:m.carrier_reference);const id=JSON.stringify([kind,reference,ref(m.carrier_reference),m.period]);if(seen.has(id))bad("DUPLICATE_REFERENCE");seen.add(id);reviewed.push({scope_kind:kind,scope_reference:reference,...await reviewExisting("margin",scoped(m))});}r=result(!reviewed.length?"insufficient_evidence":reviewed.some(v=>v.alerts.length)?"margin_review":"documentary_review",{reviews:reviewed});break;}
    case "cash":r=cash(p,asOf);break;
    case "disputes":r=result("documentary_review",{review:await reviewExisting("recovery_case",scoped(p))});break;
    case "retention":r=result("documentary_review",{review:await reviewExisting("customer_economics",scoped(p))});break;
@@ -125,4 +125,27 @@ export async function reviewCompetitiveProgram(input,reviewExisting){
  }
  for(const axis of COMPETITIVE_AXES){const s=sections[axis].status;actions.push({axis,priority:["cash","profit","disputes","healing","fraud","recovery","connector","regulatory"].includes(axis)?"high":"normal",status:s,action:s==="not_supplied"||s==="insufficient_evidence"?"collect_evidence":"review_existing_result",execution_authorized:false});}
  return {schema_version:"pgi-competitive-program/1",as_of:input.as_of,sections,actions,coverage:{supplied:COMPETITIVE_AXES.filter(a=>own(input.sections,a)).length,total:COMPETITIVE_AXES.length},status:"documentary_review_only",external_evidence_verified:false,automatic_execution_authorized:false,financial_write_authorized:false,network_change_authorized:false,customer_contact_authorized:false,production_configuration_changed:false};
+}
+
+// Existing daily fallback report can prioritize service queues from its already
+// collected internal snapshot. No new reads, external polling or new scheduler.
+export function competitiveDailySignals(snapshot={}){
+ const service=obj(snapshot.service)?snapshot.service:{},system=obj(snapshot.system)?snapshot.system:{};
+ const count=v=>typeof v==="string"&&/^\d{1,15}$/.test(v)?count(Number(v)):Number.isSafeInteger(v)&&v>=0?v:null;
+ const critical=count(service.critical_open),first=count(service.first_response_overdue),resolve=count(service.resolution_overdue),total=count(system.calls_total),connected=count(system.calls_connected);
+ const actions=[];
+ if(critical===null||first===null||resolve===null)actions.push("support_coverage_incomplete");
+ if(critical>0)actions.push("prioritize_critical_tickets");
+ if(first>0)actions.push("prioritize_overdue_first_responses");
+ if(resolve>0)actions.push("prioritize_overdue_resolutions");
+ if(total===null||connected===null||connected>total||total===0)actions.push("connection_ratio_unavailable");
+ return {actions,critical_open:critical,first_response_overdue:first,resolution_overdue:resolve,recorded_connected_ratio_bps:total>0&&connected!==null&&connected<=total?pct(connected,total):null,external_evidence_verified:false,automatic_execution_authorized:false};
+}
+export function competitiveDailyLines(snapshot){
+ try{
+  const r=competitiveDailySignals(snapshot);
+  const names={support_coverage_incomplete:"Compléter les compteurs du support",prioritize_critical_tickets:"Traiter les tickets critiques en priorité",prioritize_overdue_first_responses:"Prioriser les premières réponses en retard",prioritize_overdue_resolutions:"Prioriser les résolutions en retard",connection_ratio_unavailable:"Ratio de connexion non évaluable"};
+  const ratio=r.recorded_connected_ratio_bps===null?"N/D":(r.recorded_connected_ratio_bps/100).toFixed(2)+" %";
+  return ["Pilotage complémentaire | support et trafic","Ratio appels connectés / appels enregistrés : "+ratio+" (pas un SLA).",r.actions.length?r.actions.map(a=>names[a]).join(" ; ")+".":"Aucun signal de priorité dans ces compteurs.","Autres revues concurrentielles : à alimenter avec les pièces contractuelles et historiques qualifiés.",""];
+ }catch{return ["Pilotage complémentaire : indisponible.",""];}
 }
