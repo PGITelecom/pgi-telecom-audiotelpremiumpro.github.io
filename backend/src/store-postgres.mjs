@@ -828,8 +828,8 @@ export class PostgresStore{
             }
           }else if(open[0]&&canResolveVoiceIncident(type,{latest_completed_bucket:raw.latest_completed_bucket,
             calls_total:raw.recovery_calls_total,calls_connected:raw.recovery_calls_connected,pdd_samples:raw.recovery_pdd_samples,high_pdd_calls:raw.recovery_high_pdd_calls,quality_samples:raw.recovery_quality_samples,network_affected_calls:raw.recovery_network_affected_calls,sip_5xx_calls:raw.recovery_sip_5xx_calls},open[0].last_detected_at)){
-            await tx.unsafe("UPDATE telecom_incidents SET state='resolved',resolved_at=now(),last_detected_at=now() WHERE id=$1",[open[0].id]);
-            changes.push({event:"voice.incident.resolved",id:Number(open[0].id),type,carrier:row.carrier});
+            const resolved=await tx.unsafe("UPDATE telecom_incidents SET state='resolved',resolved_at=now() WHERE id=$1 AND state='open' AND last_detected_at=$2 RETURNING id",[open[0].id,open[0].last_detected_at]);
+            if(resolved.length)changes.push({event:"voice.incident.resolved",id:Number(resolved[0].id),type,carrier:row.carrier});
           }
         }
       }
@@ -8312,7 +8312,7 @@ export class PostgresStore{
       )
     ]);
     const s=platform.summary||{},reg=platform.regulatory_trust?.summary||{},scale=platform.scale||{},cap=capacityRows[0]||{},port=portabilityRows[0]||{};
-    const cdrLag=lastRows[0]?.last_ended_at?Math.max(0,(Date.now()-Date.parse(lastRows[0].last_ended_at))/1000):0;
+    const cdrLag=lastRows[0]?.last_ended_at?Math.max(0,(Date.now()-Date.parse(lastRows[0].last_ended_at))/1000):null;
     const shadowBilling=assessShadowBilling(shadowRows);
     const risk=assessOperationalRisk({...riskRows[0],service_critical:service.service_incidents_critical,regulatory_blocking:reg.review_blocking,queue_dead_lettered:queue.dead_lettered});
     const slo=assessOperationalSlo({cdr_lag_seconds:cdrLag,queue_oldest_seconds:queue.oldest_pending_seconds,queue_dead_lettered:queue.dead_lettered,service_critical:service.service_incidents_critical,resolution_overdue:service.service_resolution_overdue,regions_total:scale.regions_total,regions_ready:scale.regions_ready});
