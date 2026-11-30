@@ -5794,10 +5794,11 @@ export class PostgresStore{
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(principal))throw problem(400,"INVALID_CUSTOMER_PRINCIPAL");
     const bounded=(v,min,max,fallback)=>{const n=Number(v);return Number.isFinite(n)?Math.max(min,Math.min(max,n)):fallback;};
     const alerts={
+      ...(Object.keys(src).length===1&&Object.hasOwn(src,"monthly_payout_goal")?{}:{
       calls_below:{enabled:src.calls_below?.enabled===true,threshold:bounded(src.calls_below?.threshold,0,1000000,10)},
       abandon_rate_above:{enabled:src.abandon_rate_above?.enabled===true,threshold:bounded(src.abandon_rate_above?.threshold,0,100,25)},
       revenue_target:{enabled:src.revenue_target?.enabled===true,threshold:bounded(src.revenue_target?.threshold,0,100000000,100)},
-      drop_vs_average:{enabled:src.drop_vs_average?.enabled===true,threshold:bounded(src.drop_vs_average?.threshold,0,100,30)},
+      drop_vs_average:{enabled:src.drop_vs_average?.enabled===true,threshold:bounded(src.drop_vs_average?.threshold,0,100,30)}}),
       ...(Object.hasOwn(src,"monthly_payout_goal")?{monthly_payout_goal:{enabled:src.monthly_payout_goal?.enabled===true,threshold:bounded(src.monthly_payout_goal?.threshold,1,100000000,500),currency:/^[A-Z]{3}$/.test(String(src.monthly_payout_goal?.currency||""))?String(src.monthly_payout_goal.currency):null}}:{})
     };
     return this.withTenantContext(id,async tx=>{
