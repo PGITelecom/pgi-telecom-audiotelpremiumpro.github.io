@@ -99,5 +99,6 @@ export function intelligenceReportLines(r){
  for(const x of r.tasks.slice(0,10))lines.push("["+x.priority.toUpperCase()+"] "+x.detail);
  if(r.tasks.length>10)lines.push("Autres actions : "+(r.tasks.length-10)+" (voir le résultat complet).");
  if(!r.tasks.length)lines.push("Aucun signal dans les sources examinées ; aucune garantie de rentabilité.");
+ if(r.persistent_journal_status)lines.push("Journal interne : "+(r.persistent_journal_written?"enregistré":"non confirmé ("+r.persistent_journal_status+")")+".");
  lines.push("Décisions financières, contrats, réclamations et changements réseau soumis aux validations existantes.","");return lines;
 }
