@@ -1,4 +1,4 @@
-# Consolidation autonomie télécom — 30 novembre 2026
+# Consolidation autonomie télécom : 30 novembre 2026
 
 Périmètre : dépendances télécom et financières associées, pas la plateforme
 informatique. La branche est fondée sur main au commit 91bb969b7596507f626a0ee58f51ee09eecd6fed.
