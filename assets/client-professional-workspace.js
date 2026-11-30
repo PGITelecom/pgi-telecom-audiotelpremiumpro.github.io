@@ -23,6 +23,7 @@ function report(m){
  const b=w.document.createElement("button");b.type="button";b.textContent="Imprimer / enregistrer en PDF";b.addEventListener("click",()=>w.print());main.append(b);w.document.body.replaceChildren(main);
 }
 function mount(){
+ if(!$("pgi-professional-style")){const css=document.createElement("link");css.id="pgi-professional-style";css.rel="stylesheet";css.href="/assets/professional-workspaces.css";document.head.append(css);}
  let root=$("client-professional-workspace");if(root)return root;
  const anchor=$("client-command-center");if(!anchor)return null;
  root=document.createElement("section");root.id="client-professional-workspace";root.className="pgi-client-pro";root.hidden=true;
