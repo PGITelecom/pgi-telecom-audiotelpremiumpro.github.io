@@ -24,8 +24,8 @@ WITH scoped AS MATERIALIZED (
  SELECT floor(extract(epoch FROM (started_at-$1::timestamptz))/86400)::int AS bucket,count(*)::int AS n
  FROM scoped GROUP BY 1
 ), tenants_by_period AS (
- SELECT tenant_id,count(*) FILTER(WHERE started_at<$2::timestamptz-interval '8 days')::int AS prior,
- count(*) FILTER(WHERE started_at>=$2::timestamptz-interval '8 days' AND started_at<$2::timestamptz-interval '1 day')::int AS recent
+ SELECT tenant_id,count(*) FILTER(WHERE started_at<$2::timestamptz-interval '192 hours')::int AS prior,
+ count(*) FILTER(WHERE started_at>=$2::timestamptz-interval '192 hours' AND started_at<$2::timestamptz-interval '24 hours')::int AS recent
  FROM scoped GROUP BY tenant_id
 )
 SELECT (SELECT count(*)::int FROM scoped) AS total,
