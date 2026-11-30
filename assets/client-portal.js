@@ -93,7 +93,7 @@ function renderStatus(data){
   $("status-legend").innerHTML=rows.map(function(x){return '<div><i style="background:'+x[0]+'"></i><span>'+x[1]+'</span><strong>'+nf(x[2])+'</strong></div>';}).join("");
 }
 function renderPayoutChart(data){
-  var rows=(data.settlements||[]).slice(0,8).reverse(),el=$("payout-bars"),max=Math.max.apply(null,[1].concat(rows.map(function(x){return n(x.net_payout_ht);})));
+  var currency=aggregate(data).currency,rows=(data.settlements||[]).filter(function(x){return x.currency===currency&&x.net_payout_ht!=null&&Number.isFinite(Number(x.net_payout_ht));}).slice(0,8).reverse(),el=$("payout-bars"),max=Math.max.apply(null,[1].concat(rows.map(function(x){return n(x.net_payout_ht);})));
   el.innerHTML=rows.length?rows.map(function(x){var pct=Math.max(2,n(x.net_payout_ht)/max*100);return '<div class="cp-hbar"><span>'+esc(dateOnly(x.period_end))+'</span><i><b style="width:'+pct+'%"></b></i><strong>'+esc(money(x.net_payout_ht,x.currency))+'</strong></div>';}).join(""):'<p class="cp-empty">Aucun reversement disponible.</p>';
 }
 function renderAnalytics(data){
@@ -120,7 +120,19 @@ function renderCalls(data){
 }
 function renderSettlements(data){
   var rows=data.settlements||[],el=$("settlements-list");
-  el.innerHTML=rows.length?rows.slice(0,6).map(function(x){var note=x.paid_at?"Payé le "+dateOnly(x.paid_at):x.payment_due_date?"Échéance "+dateOnly(x.payment_due_date):"Période clôturée";return '<div class="cp-row"><div><strong>'+esc(money(x.net_payout_ht,x.currency))+'</strong><span>'+esc(dateOnly(x.period_start)+" → "+dateOnly(x.period_end))+' · '+esc(note)+'</span></div>'+chip(x.status)+'</div>';}).join(""):'<p class="cp-empty">Aucun reversement disponible.</p>';
+  if(!el)return;
+  if(data.billing_summary&&data.billing_summary.restricted===true){el.textContent="Données financières réservées aux membres habilités.";return;}
+  function row(x){
+    var status=String(x.status||"").toLowerCase(),notes=[];
+    var stage={draft:"Provisoire",pending:"En attente de rapprochement",reconciled:"Rapproché, non nécessairement versé",invoiced:"Facturé, non nécessairement versé",payable:"À verser",paid:"Versement marqué payé",disputed:"En litige",cancelled:"Annulé"}[status]||"Statut à vérifier";
+    if(status==="paid")notes.push(x.paid_at?"Date de paiement enregistrée : "+dateOnly(x.paid_at):"Date de paiement non renseignée");
+    else if(x.payment_due_date)notes.push("Échéance enregistrée : "+dateOnly(x.payment_due_date));
+    if(x.held_amount_ht!=null&&Number.isFinite(Number(x.held_amount_ht))&&Number(x.held_amount_ht)>0)notes.push("Montant retenu HT : "+money(x.held_amount_ht,x.currency));
+    if(x.statement_reference)notes.push("Relevé : "+String(x.statement_reference));
+    return '<div class="cp-row"><div><strong>'+esc(money(x.net_payout_ht,x.currency))+' HT</strong><span>'+esc(dateOnly(x.period_start)+" → "+dateOnly(x.period_end))+'</span><span>'+esc([stage].concat(notes).join(" · "))+'</span></div>'+chip(status)+'</div>';
+  }
+  var note='<p class="cp-empty">Les estimations d’appels, les montants rapprochés et les versements enregistrés sont distincts. Un statut payé ne remplace pas un justificatif bancaire. Les montants retenus sont affichés séparément.</p>';
+  el.innerHTML=note+(rows.length?rows.slice(0,6).map(row).join("")+(rows.length>6?'<details><summary>Voir les autres relevés disponibles ('+esc(rows.length-6)+')</summary>'+rows.slice(6).map(row).join("")+'</details>':""):'<p class="cp-empty">Aucun relevé de reversement disponible.</p>');
 }
 var billingController=null,billingPromise=null;
 function ensureBilling(){
@@ -140,9 +152,8 @@ function renderOnboarding(data){
   $("onboarding-email").textContent=user.email_verified===true?"E-mail vérifié":"E-mail à vérifier";
   $("onboarding-kyc").textContent=tenant.kyc_status==="verified"?"KYC vérifié":tenant.kyc_status==="rejected"?"KYC à corriger":"KYC en attente";
   $("onboarding-subscription").textContent=subscriptionActive?"Abonnement actif":"Abonnement à activer";
-  $("client-onboarding-text").textContent=tenant.status==="pending"
-    ?"Votre compte est ouvert. Vous pouvez préparer votre dossier pendant que les validations nécessaires sont effectuées."
-    :"Votre espace est actif. Les derniers contrôles restants sont indiqués ci-dessous.";
+  var next=user.email_verified!==true?"Vérifiez votre adresse e-mail.":tenant.kyc_status!=="verified"?"Complétez ou corrigez votre dossier de vérification d’identité.":!subscriptionActive?"Vérifiez votre abonnement dans Facturation.":tenant.status!=="active"?"PGI Telecom doit encore valider votre dossier.":"Les contrôles administratifs sont en cours.";
+  $("client-onboarding-text").textContent=next+" La mise en service du numéro reste soumise aux contrôles techniques et à la confirmation de l’opérateur.";
 }
 function renderDestinations(data){
   var numbers={};(data.numbers||[]).forEach(function(x){numbers[String(x.id)]=x.display_number||x.e164;});
@@ -508,7 +519,7 @@ async function exportClient(kind){
     var data=state.data||{},slug=new Date().toISOString().slice(0,10);
     if(kind==="print"){window.print();return;}
     if(kind==="calls"){var calls=await fetchCallsForExport();downloadCsv("audiotel-appels-"+slug+".csv",callRows(calls));toast(calls.length+" appel(s) exporté(s)");return;}
-    if(kind==="settlements"){var rows=[["Période début","Période fin","Devise","Net client HT","Montant retenu HT","Statut","Échéance","Payé le","Référence"]];(data.settlements||[]).forEach(function(x){rows.push([x.period_start,x.period_end,x.currency,n(x.net_payout_ht),n(x.held_amount_ht),statusLabel(x.status),x.payment_due_date||"",x.paid_at||"",x.statement_reference||""]);});downloadCsv("audiotel-reversements-"+slug+".csv",rows);toast("Reversements exportés");return;}
+    if(kind==="settlements"){var rows=[["Période début","Période fin","Devise","Net client HT","Montant retenu HT","Statut","Échéance","Payé le","Référence"]];(data.settlements||[]).forEach(function(x){rows.push([x.period_start,x.period_end,x.currency,x.net_payout_ht??"",x.held_amount_ht??"",statusLabel(x.status),x.payment_due_date||"",x.paid_at||"",x.statement_reference||""]);});downloadCsv("audiotel-reversements-"+slug+".csv",rows);toast("Reversements exportés");return;}
     if(kind==="numbers"){var nr=[["Numéro","E164","Devise","Tarif","Prix/min","État","KYC"]];(data.numbers||[]).forEach(function(x){nr.push([x.display_number,x.e164,x.currency,x.tariff_code,n(x.service_rate_ttc_per_min),statusLabel(x.assignment_status||x.status),statusLabel(x.kyc_status)]);});downloadCsv("audiotel-numeros-"+slug+".csv",nr);toast("Numéros exportés");return;}
     if(kind==="copy"){var copied=await buildClientReportRows(data);await copyPlainText(rowsToPlainText(copied));toast("Rapport complet copié");return;}
     if(kind==="report"){var reportRows=await buildClientReportRows(data);downloadCsv("audiotel-rapport-"+slug+".csv",reportRows);toast("Rapport complet exporté");return;}
