@@ -809,7 +809,7 @@ export class PostgresStore{
         };
         for(const type of types){
           const open=await tx.unsafe(
-            "SELECT id,severity,last_detected_at FROM telecom_incidents WHERE incident_type=$1 AND carrier_role='host' AND carrier_id=$2 AND market_id=$3 AND state='open' LIMIT 1",
+            "SELECT id,severity,last_detected_at::text AS last_detected_at FROM telecom_incidents WHERE incident_type=$1 AND carrier_role='host' AND carrier_id=$2 AND market_id=$3 AND state='open' LIMIT 1",
             [type,row.carrier_id,row.market_id]
           );
           if(conditions[type]){
@@ -828,7 +828,7 @@ export class PostgresStore{
             }
           }else if(open[0]&&canResolveVoiceIncident(type,{latest_completed_bucket:raw.latest_completed_bucket,
             calls_total:raw.recovery_calls_total,calls_connected:raw.recovery_calls_connected,pdd_samples:raw.recovery_pdd_samples,high_pdd_calls:raw.recovery_high_pdd_calls,quality_samples:raw.recovery_quality_samples,network_affected_calls:raw.recovery_network_affected_calls,sip_5xx_calls:raw.recovery_sip_5xx_calls},open[0].last_detected_at)){
-            const resolved=await tx.unsafe("UPDATE telecom_incidents SET state='resolved',resolved_at=now() WHERE id=$1 AND state='open' AND last_detected_at=$2 RETURNING id",[open[0].id,open[0].last_detected_at]);
+            const resolved=await tx.unsafe("UPDATE telecom_incidents SET state='resolved',resolved_at=now() WHERE id=$1 AND state='open' AND last_detected_at=$2::timestamptz RETURNING id",[open[0].id,open[0].last_detected_at]);
             if(resolved.length)changes.push({event:"voice.incident.resolved",id:Number(resolved[0].id),type,carrier:row.carrier});
           }
         }
