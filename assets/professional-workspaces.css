@@ -1,0 +1,30 @@
+/* Scoped, non-destructive presentation layer for the existing dashboards. */
+.pgi-exec[hidden],.pgi-client-pro[hidden]{display:none!important}
+.pgi-exec,.pgi-client-pro{margin:0 0 16px;padding:clamp(12px,2vw,20px);border:1px solid var(--line,rgba(130,160,185,.24));border-radius:16px;background:var(--panel,rgba(125,155,185,.045));min-width:0}
+.pgi-exec-head,.pgi-client-pro-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pgi-exec-head p,.pgi-client-pro-head p{margin:0 0 5px;font-size:11px;letter-spacing:.08em;font-weight:700;color:var(--muted,inherit)}
+.pgi-exec h2,.pgi-client-pro h2{margin:0 0 6px;font-size:clamp(19px,2vw,24px)}
+.pgi-exec h3,.pgi-client-pro h3{margin:0 0 10px;font-size:15px}
+.pgi-exec-head span,.pgi-client-pro-head span,.pgi-exec small,.pgi-client-pro small{font-size:12px;color:var(--muted,inherit);line-height:1.55}
+.pgi-exec-grid,.pgi-client-pro-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.pgi-exec-kpi,.pgi-client-pro-kpi{padding:12px;border:1px solid var(--line,rgba(130,160,185,.2));border-radius:12px;min-width:0}
+.pgi-exec-kpi span,.pgi-client-pro-kpi span{display:block;font-size:12px;color:var(--muted,inherit)}
+.pgi-exec-kpi strong,.pgi-client-pro-kpi strong{display:block;font-size:clamp(18px,2.4vw,25px);margin:7px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.pgi-exec-split,.pgi-client-pro-split{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.pgi-exec-split>section,.pgi-client-pro-split>section{min-width:0;padding:12px;border:1px solid var(--line,rgba(130,160,185,.2));border-radius:12px}
+.pgi-exec-split p,.pgi-client-pro-split p,.pgi-exec-split li,.pgi-client-pro-split li,.pgi-exec dd,.pgi-client-pro dd{font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+.pgi-exec dt,.pgi-client-pro dt{font-size:13px;font-weight:700;margin:8px 0 2px}
+.pgi-exec dd,.pgi-client-pro dd{margin:0 0 6px;color:var(--muted,inherit)}
+.pgi-exec-links,.pgi-client-pro-links{display:flex;gap:8px;flex-wrap:wrap}
+.pgi-exec-details summary,.pgi-client-pro summary{cursor:pointer;font-size:13px;line-height:1.5;padding:8px 0}
+#pgi-exec-settings{display:flex;flex-wrap:wrap;gap:8px 16px;padding:8px 0}
+#pgi-exec-settings label{display:flex;align-items:center;gap:6px;min-height:32px;font-size:13px}
+.pgi-exec button,.pgi-client-pro button{min-height:42px}
+.pgi-client-pro input[type=number]{font:inherit;min-height:42px;max-width:180px;width:100%;padding:8px;border:1px solid var(--line,rgba(130,160,185,.3));border-radius:8px;background:transparent;color:inherit}
+.pgi-client-pro progress{width:100%;height:12px;accent-color:#248a71}
+.pgi-client-pro ol,.pgi-exec ol{padding-inline-start:20px}
+.pgi-client-pro .pgi-pro-status{font-size:12px;line-height:1.5;margin:6px 0}
+.pgi-exec :focus-visible,.pgi-client-pro :focus-visible{outline:2px solid #67b9ff;outline-offset:3px}
+@media(max-width:700px){.pgi-exec-grid,.pgi-client-pro-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pgi-exec-split,.pgi-client-pro-split{grid-template-columns:1fr}.pgi-exec-head button,.pgi-client-pro-head button{max-width:100%}}
+@media(max-width:350px){.pgi-exec-grid,.pgi-client-pro-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.pgi-exec *,.pgi-client-pro *{scroll-behavior:auto!important}}
