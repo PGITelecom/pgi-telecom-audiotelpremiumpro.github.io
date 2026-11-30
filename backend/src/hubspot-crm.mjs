@@ -665,3 +665,19 @@ function problem(code){
   error.code=code;
   return error;
 }
+
+
+// Read-only CRM observation for the existing daily report. The CRM search
+// endpoint uses POST to query; no contact or deal is created or modified.
+// Scope to the already configured PGI pipeline/owner; no PII returned.
+export async function collectHubSpotCommercialObservation(options={}){
+ const token=clean(options.token||process.env.PGI_HUBSPOT_PRIVATE_APP_TOKEN||process.env.HUBSPOT_PRIVATE_APP_TOKEN,800);
+ if(!token)return {status:"unavailable",reason:"crm_credentials_missing"};
+ const fetchImpl=options.fetchImpl||fetch;
+ try{
+  const filters=[{propertyName:"pipeline",operator:"EQ",value:HUBSPOT_PIPELINE_ID},{propertyName:"hubspot_owner_id",operator:"EQ",value:HUBSPOT_OWNER_ID}];
+  const data=await hubSpotPrivateRequest("/crm/v3/objects/deals/search",{token,fetchImpl,method:"POST",body:{filterGroups:[{filters}],properties:["dealstage"],limit:1},timeoutMs:1500});
+  if(!Number.isSafeInteger(data?.total)||data.total<0)return {status:"unavailable",reason:"crm_count_invalid"};
+  return {status:"recorded_crm_scope",deal_count:data.total,acquisition_cost_verified:false,conversion_probability:null};
+ }catch{return {status:"unavailable",reason:"crm_read_failed"};}
+}
