@@ -37,7 +37,8 @@ test("quotes are ranked only when the full equivalent regulated 089 scope is pri
   direct_publisher_iban:true,separate_platform_commission:true,
   cdr_api_available:true,national_reach_confirmed:true,
   exclusivity:false,minimum_monthly_minutes:0,minimum_monthly_spend_cents:0,
-  termination_fee_cents:0,monthly_fixed_cents:10000,one_time_setup_cents:12000,
+  termination_fee_cents:0,per_number_activation_cents:0,per_number_deactivation_cents:0,
+  monthly_fixed_cents:10000,one_time_setup_cents:12000,
   per_minute_micro_eur:10000,per_publisher_monthly_cents:0,
   per_payout_cents:0,setup_amortization_months:12,
   external_contractors:["carrier","regulated-psp"]};
@@ -45,13 +46,15 @@ test("quotes are ranked only when the full equivalent regulated 089 scope is pri
   {...eligible,name:"Extra intermediary",monthly_fixed_cents:20000,external_contractors:["reseller","carrier","regulated-psp"]},
   eligible,
   {...eligible,name:"SIP only",collection_of_french_sva_confirmed:false,per_minute_micro_eur:1},
-  {...eligible,name:"Misleading partial",quote_complete:false,monthly_fixed_cents:0}
+  {...eligible,name:"Misleading partial",quote_complete:false,monthly_fixed_cents:0},
+  {...eligible,name:"Activation charge",per_number_activation_cents:1},
+  {...eligible,name:"Deactivation unspecified",per_number_deactivation_cents:undefined}
  ]});
  assert.equal(r.ranking.length,2);
  assert.equal(r.ranking[0].name,"Direct contracts");
  assert.equal(r.ranking[0].estimated_external_partner_count,2);
  assert.equal(r.ranking[0].monthly_external_cost_micro_eur,"310000000");
- assert.equal(r.excluded.length,2);
+ assert.equal(r.excluded.length,4);
  assert.equal(r.supplier_selected,false);
  assert.equal(r.taxes_and_personal_net_included,false);
 });
@@ -63,4 +66,15 @@ test("no invented zeros, minimums, exclusivity or upfront fees ignored",()=>{
  assert.equal(r.ranking.length,0);
  assert.equal(r.excluded.length,2);
  assert.throws(()=>compareDirectSvaSupplierQuotes({monthly_minutes:-1,publishers:0,monthly_payouts:0,offers:[]}),TypeError);
+});
+
+test("Paris midnight and expired documentary evidence fail closed",()=>{
+ const before=planDirectSvaAutonomy({as_of:"2028-06-30T21:59:59Z"});
+ const after=planDirectSvaAutonomy({as_of:"2028-06-30T22:00:00Z",evidence:{
+  direct_arcep_allocation:{issuer:"arcep",status:"verified",reference:"ARCEP-12345",checked_at:"2028-01-01T00:00:00Z",expires_at:"2028-06-30T22:00:00Z"}
+ }});
+ assert.equal(before.routing_prefix_required_now_for_ported_numbers,false);
+ assert.equal(after.routing_prefix_required_now_for_ported_numbers,true);
+ assert.equal(after.external_gates[0].documentary_evidence_claimed,false);
+ assert.equal(after.activation_authorized,false);
 });
