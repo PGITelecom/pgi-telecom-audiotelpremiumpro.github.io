@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {customerPermissions,hasCustomerPermission,requireCustomerPermission,scopeCustomerPortalData,scopeCustomerAnnualProgressData,CUSTOMER_ROLES} from "../backend/src/customer-access.mjs";
+import {customerPermissions,hasCustomerPermission,requireCustomerPermission,scopeCustomerPortalData,scopeCustomerAnnualProgressData,scopeCustomerComparisonData,scopeCustomerCallData,CUSTOMER_ROLES} from "../backend/src/customer-access.mjs";
 
 test("customer roles stay explicit and least-privilege",()=>{
   assert.deepEqual(CUSTOMER_ROLES,["owner","admin","finance","operator","analyst","readonly"]);
@@ -72,4 +72,23 @@ test("annual customer progress strips internal operator and PGI amounts",()=>{
   assert.equal(payload.includes("payout_term_matches"),false);
   assert.equal(scoped.summary[0].net_payout_available,true);
   assert.equal(scoped.daily[0].estimated_client_net_ht,11);
+});
+
+test("owner denials are reflected in the browser permission list and server projection",()=>{
+ const context={customer_role:"owner",permission_denials:["finance.read","finance.export"]};
+ assert.equal(customerPermissions(context).includes("*"),false);
+ assert.equal(hasCustomerPermission(context,"finance.read"),false);
+ assert.equal(hasCustomerPermission(context,"routing.read"),true);
+ assert.deepEqual(customerPermissions({customer_role:"owner",permission_denials:["*"]}),[]);
+ const source={financial_by_currency:[{currency:"EUR",generated_revenue_ttc:100,margin_ht:40}],recent_calls:[{call_id:1,retail_service_amount_ttc:10}],portability_requests:[{id:1,automation_last_error:"secret-provider-response"}],operational_alerts:[{title:"Visible",details:{private:"secret"}}],intelligence_journal:{secret:true}};
+ const r=scopeCustomerPortalData(context,source),payload=JSON.stringify(r);
+ assert.doesNotMatch(payload,/generated_revenue_ttc|margin_ht|retail_service_amount_ttc|secret|intelligence_journal/);
+ assert.equal(r.portability_requests[0].automation_last_error,null);
+ assert.equal(r.operational_alerts[0].title,"Visible");
+});
+test("comparison, annual progress and calls do not leak amounts to operational roles",()=>{
+ const context={customer_role:"operator"},row={currency:"EUR",calls_total:5,generated_revenue_ttc:12,estimated_client_net_ht:7,expected_payout_ht:10};
+ assert.deepEqual(scopeCustomerComparisonData(context,{financial_by_currency:[row]}).financial_by_currency,[{currency:"EUR",calls_total:5}]);
+ assert.deepEqual(scopeCustomerAnnualProgressData({summary:[row]},context).summary,[{currency:"EUR",calls_total:5}]);
+ assert.deepEqual(scopeCustomerCallData(context,{data:[{call_id:1,retail_service_amount_ttc:5}]}).data,[{call_id:1}]);
 });
