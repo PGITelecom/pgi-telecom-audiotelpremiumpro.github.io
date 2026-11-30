@@ -79,4 +79,5 @@ export function renderProfessional({data,metrics,prefs,prefsReady,saveGoal,demo,
  const signals=customerSignals(data,demo);
  $("pgi-client-pro-signals").innerHTML=signals.length?'<ol>'+signals.slice(0,5).map(s=>'<li><b>'+esc(s.kind)+" · "+esc(s.title)+'</b><br>'+esc(s.detail)+'</li>').join("")+'</ol>'+(signals.length>5?'<details><summary>Autres notifications ('+(signals.length-5)+')</summary><ol>'+signals.slice(5).map(s=>'<li>'+esc(s.title)+' : '+esc(s.detail)+'</li>').join("")+'</ol></details>':""):"<p>Aucun signal dans les données accessibles. Ceci ne garantit pas l’absence d’incident.</p>";
  $("pgi-client-pro-advice").textContent=advice(metrics);
+ document.dispatchEvent(new Event("pgi:professional-loaded"));
 }
