@@ -744,7 +744,10 @@ test("client and cockpit footers remain readable on mobile",()=>{
   assert.doesNotMatch(clientPortalJs,/data-legal-links><a[^;]+ · /);
   assert.match(clientAdminTheme,/client-footer-responsive-v145/);
   assert.match(clientAdminTheme,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
-  assert.match(css,/cockpit-footer-responsive-v145/);
+  // Verify the actual responsive declarations, not a removable CSS comment.
+  assert.match(css,/\.app-footer\{align-items:center;flex-wrap:wrap\}/);
+  assert.match(css,/@media\(max-width:820px\)\{\.app-footer\{[^}]*flex-direction:column;[^}]*padding-bottom:calc\(92px \+ env\(safe-area-inset-bottom\)\)/);
+  assert.match(css,/\.app-footer>\*\{max-width:100%;overflow-wrap:anywhere\}/);
 });
 
 test("client login shell contains no visible escaped newline artifact",()=>{
