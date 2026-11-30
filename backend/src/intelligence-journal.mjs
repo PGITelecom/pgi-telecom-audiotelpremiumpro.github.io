@@ -7,11 +7,17 @@ export async function persistIntelligenceReview(store,review){
  const sql=store?.sql;
  if(typeof sql?.begin!=="function")return {status:"unavailable",persisted:false};
  if(review?.schema_version!=="pgi-intelligence-daily/1"||typeof review.date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(review.date)||!HEX.test(review.review_reference||"")||!Array.isArray(review.journal)||!Array.isArray(review.tasks)||review.tasks.length>50)return {status:"invalid_review",persisted:false};
- // Only machine-generated status and action codes; no call identifiers,
- // customer data, credentials, contract contents or detailed amounts.
+ // Only machine-generated status and action codes, optional daily aggregate
+ // economics and public content hashes. No call/customer IDs or credentials.
  const details={schema_version:"pgi-intelligence-journal/1",review_reference:review.review_reference,status:review.status,
   coverage:review.journal.map(x=>({source:x.source,status:x.status})),
   tasks:review.tasks.map(x=>({reference:x.reference,source:x.source,code:x.code,priority:x.priority})),external_evidence_verified:false};
+ if(review.autonomy_observations){
+  const o=review.autonomy_observations,e=o.economics,fingerprints={};
+  for(const key of ["arcep","af2m","dgccrf","cnil","acpr","dialotel","axialys"])if(typeof o.fingerprints?.[key]==="string"&&HEX.test(o.fingerprints[key]))fingerprints[key]=o.fingerprints[key];
+  const economics=e?.basis==="recorded_call_contribution_v1"&&typeof e.cutoff==="string"&&/^20\d{2}-\d{2}-\d{2}T\d{2}:00:00Z$/.test(e.cutoff)&&Number.isSafeInteger(e.scoped_calls)&&e.scoped_calls>0&&typeof e.net_contribution_ht==="string"&&/^-?\d{1,20}\.\d{6}$/.test(e.net_contribution_ht)?{basis:e.basis,cutoff:e.cutoff,scoped_calls:e.scoped_calls,net_contribution_ht:e.net_contribution_ht}:null;
+  details.autonomy_observations={fingerprints,economics};
+ }
  try{
   return await sql.begin(async tx=>{
    // Nonblocking transaction lock; same date serializes all writers using this
