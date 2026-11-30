@@ -115,7 +115,21 @@ function renderOnboarding(){
   var routeLabel={single:"une destination",schedule:"routage selon horaires",multi:"plusieurs intervenants"}[routing]||routing;
   if($("cgs-ob-summary"))$("cgs-ob-summary").innerHTML='<strong>Parcours préparé</strong><p>Profil : '+esc(profileLabel)+' · Projet : '+esc(projectLabel)+' · Volume indicatif : '+Math.round(vol).toLocaleString("fr-FR")+' min/mois · Routage : '+esc(routeLabel)+'.</p><small>Ce pré-paramétrage n’active aucun service et ne constitue pas une offre tarifaire.</small>';
 }
-function renderAll(){ensure();renderComparator();renderLivePlus();renderPortability();renderFinance();renderTrust()}
+function consolidate(){
+ var root=$("client-growth-suite");if(!root)return;
+ var cfg=window.PGI_CONFIG||{},demo=cfg.mode==="demo"||new URLSearchParams(location.search).get("demo")==="1",permissions=data?.user?.permissions||[],can=p=>demo||permissions.includes("*")||permissions.includes(p),professional=$("client-professional-workspace"),unified=!demo&&professional&&!professional.hidden;
+ // Existing advanced simulations remain available; the canonical goal, report
+ // and financial history belong to the professional workspace and finance view.
+ for(var id of ["cgs-goal","cgs-month-proj","cgs-vs-prev"]){var el=$(id)?.parentElement;if(el)el.hidden=Boolean(unified)||!can("finance.read");}
+ var finance=$("cgs-fin-valid")?.closest("article");if(finance)finance.hidden=Boolean(unified)||!can("finance.read");
+ var port=$("cgs-port-badge")?.closest("article"),routing=$("cgs-route-count")?.closest("article");
+ if(port)port.hidden=!can("routing.read")||Boolean(unified);if(routing)routing.hidden=!can("routing.read");
+ var live=$("cgs-live")?.parentElement;if(live)live.hidden=!can("finance.read");
+}
+function renderAll(){ensure();renderComparator();renderLivePlus();renderPortability();renderFinance();renderTrust();consolidate()}
+document.addEventListener("pgi:professional-loaded",consolidate);
+document.addEventListener("pgi:portal-session-cleared",()=>{data={};consolidate();});
+
 document.addEventListener("pgi:portal-loaded",function(e){data=e?.detail?.data||{};renderAll()});
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){data=window.PGI_PREMIUM_PORTAL_DATA||{};ensure();renderAll()},{once:true});else{data=window.PGI_PREMIUM_PORTAL_DATA||{};ensure();renderAll()}
 })();
