@@ -200,3 +200,30 @@ de revue restent disponibles à la demande ; leur alimentation automatique
 en données contractuelles et relevés opérateurs dépend des raccordements
 et formats authentifiés. La garantie absolue de zéro erreur n'est pas
 possible ; les erreurs connues sont testées et les états ambigus bloqués.
+
+## Fiabilité complémentaire des automatismes
+
+Les trois boucles existantes outbox, alertes et files de travail ne se
+chevauchent plus dans un même processus. Les verrous distribués et les
+protections durables des opérations externes restent indispensables ;
+aucune garantie d'exécution exactement une fois entre plusieurs hôtes.
+Aucun timer, cron ni abonnement supplémentaire.
+
+Le scanner voix conserve ses seuils de détection. La clôture automatique
+exige un échantillon suffisant du dernier créneau horaire achevé, commencé
+après la dernière détection, avec un résultat revenu sous le seuil
+d'incident. Une absence de données ou un faible trafic ne clôture plus
+un incident par simple expiration. La clôture compare atomiquement la
+version observée, avec la précision PostgreSQL du timestamp, avant de
+publier l'événement. Cette preuve reste une observation interne, pas
+une recette indépendante du réseau. Les incidents à faible trafic peuvent
+nécessiter une vérification manuelle ; ils restent ouverts par prudence.
+
+Les objectifs de service inconnus, invalides ou incohérents ne sont plus
+considérés atteints. Le score reste conservateur et le détail distingue
+les mesures absentes des mesures hors seuil. Les valeurs inconnues
+ne déclenchent pas de changement tarifaire ou de routage. La collecte
+et les contrôles ne doivent pas être confondus avec une garantie absolue
+d'absence d'erreurs. Les tests de régression sont inclus dans la CI.
+Aucun changement des pages, des styles, du schéma de base ou de la
+configuration de production.
