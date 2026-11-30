@@ -1,6 +1,7 @@
 import {sendDailyReportEmail} from "./resend-email.mjs";
 import {wholesaleIndependenceSnapshot} from "./wholesale-independence.mjs";
 import {collectWholesaleExceptions} from "./wholesale-exceptions.mjs";
+import {collectDailyRevenueAssurance,revenueAssuranceLines} from "./daily-revenue-assurance.mjs";
 
 const TZ="Europe/Paris";
 const RUN_HOURS=new Set([20,21]);
@@ -14,7 +15,7 @@ function frDate(iso){
   const [y,m,d]=String(iso).split("-");
   return d+"/"+m+"/"+y;
 }
-function n(value){const x=Number(value);return Number.isFinite(x)?x:0;}
+function n(value){if(value==null||value===""||typeof value==="boolean")return "N/D";const x=Number(value);return Number.isSafeInteger(x)&&x>=0?x:"N/D";}
 function unavailable(label){return label+" : non disponible côté serveur pour le moment.";}
 
 export function dailyReportScheduleState(now=new Date()){
@@ -111,6 +112,7 @@ export function buildDailyReportText(date,snapshot={}){
     "",
     ...wholesaleReportLines(snapshot.wholesale),
     ...wholesaleExceptionLines(snapshot.wholesale_exceptions),
+    ...revenueAssuranceLines(snapshot.revenue_assurance),
     "Données externes",
     "HubSpot : les tickets PGI restent synchronisés lorsque l intégration CRM est configurée. Ce bilan de secours utilise Neon comme source opérationnelle.",
     unavailable("Google Search Console"),
@@ -133,9 +135,9 @@ export async function runDailyReportCron({store,config,now=new Date()}){
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient))return {ok:false,skipped:true,reason:"recipient_not_configured",...schedule};
   if(!store||typeof store.dailyReportSnapshot!=="function")return {ok:false,skipped:true,reason:"snapshot_unavailable",...schedule};
   const snapshot=await store.dailyReportSnapshot({date:schedule.date});
-  const [wholesale,wholesaleExceptions]=await Promise.all([collectDailyWholesaleReport(store),collectDailyWholesaleExceptions(store)]);
+  const [wholesale,wholesaleExceptions,revenueAssurance]=await Promise.all([collectDailyWholesaleReport(store),collectDailyWholesaleExceptions(store),collectDailyRevenueAssurance(store,now)]);
   const subject="Bilan PGI Telecom | "+frDate(schedule.date);
-  const text=buildDailyReportText(schedule.date,{...snapshot,wholesale,wholesale_exceptions:wholesaleExceptions});
+  const text=buildDailyReportText(schedule.date,{...snapshot,wholesale,wholesale_exceptions:wholesaleExceptions,revenue_assurance:revenueAssurance});
   const key="bilan-pgi-"+schedule.date;
   const result=await sendDailyReportEmail(config,{to:recipient,subject,text,idempotencyKey:key});
   return {ok:true,skipped:false,date:schedule.date,hour:schedule.hour,retry:schedule.retry,idempotency_key:key,message_id:result.message_id||null};
