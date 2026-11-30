@@ -47,9 +47,9 @@ export async function collectAutonomySources({store,date,now,config={},fetchImpl
  // disabled by the deployment operator. No URL can be supplied by a caller.
  const [prior,crm,pages,voice]=await Promise.all([
   readPreviousAutonomy(store,date),
-  config.autonomyExternalReadsEnabled===false?null:collectHubSpotCommercialObservation({fetchImpl}),
-  config.autonomyExternalReadsEnabled===false?{}:collectPublicWatch(fetchImpl),
-  (async()=>{try{return await voiceRiskSnapshot(store,now);}catch{return null;}})()
+  config.autonomyExternalReadsEnabled===true?collectHubSpotCommercialObservation({fetchImpl}):null,
+  config.autonomyExternalReadsEnabled===true?collectPublicWatch(fetchImpl):{},
+  (async()=>{try{if(typeof store?.sql?.begin!=="function")return null;return await store.sql.begin("read only",async tx=>{await tx.unsafe("SET LOCAL statement_timeout = '2500ms'");return voiceRiskSnapshot({sql:tx},now);});}catch{return null;}})()
  ]);
  return {prior,crm,pages,voice};
 }
