@@ -2,6 +2,7 @@ import {sendDailyReportEmail} from "./resend-email.mjs";
 import {wholesaleIndependenceSnapshot} from "./wholesale-independence.mjs";
 import {collectWholesaleExceptions} from "./wholesale-exceptions.mjs";
 import {collectDailyRevenueAssurance,revenueAssuranceLines} from "./daily-revenue-assurance.mjs";
+import {coordinateDailyIntelligence,intelligenceReportLines} from "./intelligence-engine.mjs";
 
 const TZ="Europe/Paris";
 const RUN_HOURS=new Set([20,21]);
@@ -113,6 +114,7 @@ export function buildDailyReportText(date,snapshot={}){
     ...wholesaleReportLines(snapshot.wholesale),
     ...wholesaleExceptionLines(snapshot.wholesale_exceptions),
     ...revenueAssuranceLines(snapshot.revenue_assurance),
+    ...intelligenceReportLines(snapshot.intelligence),
     "Données externes",
     "HubSpot : les tickets PGI restent synchronisés lorsque l intégration CRM est configurée. Ce bilan de secours utilise Neon comme source opérationnelle.",
     unavailable("Google Search Console"),
@@ -136,8 +138,10 @@ export async function runDailyReportCron({store,config,now=new Date()}){
   if(!store||typeof store.dailyReportSnapshot!=="function")return {ok:false,skipped:true,reason:"snapshot_unavailable",...schedule};
   const snapshot=await store.dailyReportSnapshot({date:schedule.date});
   const [wholesale,wholesaleExceptions,revenueAssurance]=await Promise.all([collectDailyWholesaleReport(store),collectDailyWholesaleExceptions(store),collectDailyRevenueAssurance(store,now)]);
+  let intelligence=null;
+  try{intelligence=coordinateDailyIntelligence({date:schedule.date,revenue:revenueAssurance,exceptions:wholesaleExceptions,wholesale});}catch{/* Isolate this optional section from the existing report. */}
   const subject="Bilan PGI Telecom | "+frDate(schedule.date);
-  const text=buildDailyReportText(schedule.date,{...snapshot,wholesale,wholesale_exceptions:wholesaleExceptions,revenue_assurance:revenueAssurance});
+  const text=buildDailyReportText(schedule.date,{...snapshot,wholesale,wholesale_exceptions:wholesaleExceptions,revenue_assurance:revenueAssurance,intelligence});
   const key="bilan-pgi-"+schedule.date;
   const result=await sendDailyReportEmail(config,{to:recipient,subject,text,idempotencyKey:key});
   return {ok:true,skipped:false,date:schedule.date,hour:schedule.hour,retry:schedule.retry,idempotency_key:key,message_id:result.message_id||null};
