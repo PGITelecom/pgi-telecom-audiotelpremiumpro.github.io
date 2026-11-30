@@ -13,6 +13,7 @@ COPY index.html client.html ambassadeur.html paiement-cb-result.html sitemap.xml
 COPY site ./site
 COPY assets ./assets
 COPY backend ./backend
+COPY telephony/prelaunch-not-active/arcep-block-planner.mjs telephony/prelaunch-not-active/economics-capacity.mjs telephony/prelaunch-not-active/mgit-evidence.mjs ./telephony/prelaunch-not-active/
 COPY database ./database
 COPY scripts/build-static.mjs scripts/direct-sva-seo-plan.mjs scripts/bootstrap-database.mjs scripts/start-platform.sh ./scripts/
 
