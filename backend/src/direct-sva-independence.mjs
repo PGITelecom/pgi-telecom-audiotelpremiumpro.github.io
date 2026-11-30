@@ -26,13 +26,19 @@ function claimedProof(record,issuer,asOf){
    record.status==="verified"&&record.issuer===issuer&&
    typeof record.reference==="string"&&record.reference.trim().length>=6&&
    typeof record.checked_at==="string"&&Number.isFinite(Date.parse(record.checked_at))&&
-   Date.parse(record.checked_at)<=asOf.getTime();
+   Date.parse(record.checked_at)<=asOf.getTime()&&
+   (record.expires_at==null||(typeof record.expires_at==="string"&&
+     Number.isFinite(Date.parse(record.expires_at))&&Date.parse(record.expires_at)>asOf.getTime()));
 }
 
 /** Regulatory roadmap, never a production authorization or attestation of evidence. */
 export function planDirectSvaAutonomy({as_of=new Date(),ported_numbers=true,evidence={}}={}){
- const at=safeDate(as_of),prefixDeadline=Date.parse(DIRECT_SVA_ROUTING_DEADLINE+"T00:00:00Z");
- const ported=ported_numbers!==false,deadlinePassed=at.getTime()>=prefixDeadline;
+ const at=safeDate(as_of);
+ // The regulatory date is a civil date in France, not midnight UTC.
+ const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(at);
+ const date=Object.fromEntries(parts.map(p=>[p.type,p.value]));
+ const civilDate=date.year+"-"+date.month+"-"+date.day;
+ const ported=ported_numbers!==false,deadlinePassed=civilDate>=DIRECT_SVA_ROUTING_DEADLINE;
  const gates=EXTERNAL.map(spec=>{
    const mandatoryNow=spec.key!=="own_2028_routing_prefix"||(ported&&deadlinePassed);
    const proof=claimedProof(evidence?.[spec.key],spec.issuer,at);
@@ -102,6 +108,9 @@ export function compareDirectSvaSupplierQuotes(input={}){
    if(offer.minimum_monthly_minutes!==0)failures.push("minimum_monthly_minutes_not_zero");
    if(offer.minimum_monthly_spend_cents!==0)failures.push("minimum_spend_not_zero");
    if(offer.termination_fee_cents!==0)failures.push("termination_fee_not_zero");
+   // Missing is not free: explicitly qualify both number lifecycle charges.
+   if(offer.per_number_activation_cents!==0)failures.push("number_activation_fee_not_zero_or_unknown");
+   if(offer.per_number_deactivation_cents!==0)failures.push("number_deactivation_fee_not_zero_or_unknown");
    for(const field of MONEY_FIELDS)if(!unsigned(offer[field]))failures.push(field+"_missing_or_invalid");
    if(!unsigned(offer.setup_amortization_months,120)||offer.setup_amortization_months<1)
     failures.push("amortization_period_invalid");
