@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {auditCarrierInvoice,reviewCarrierMargin} from "../backend/src/carrier-cost-assurance.mjs";
-import {planCarrierSwitchReview,CARRIER_SWITCH_GATES,reviewCarrierContractCalendar,reviewPortabilityCase,reviewTrafficTrend,reviewPublisherSignaletique} from "../backend/src/carrier-lifecycle-assurance.mjs";
+import {planCarrierSwitchReview,CARRIER_SWITCH_GATES,reviewCarrierContractCalendar,reviewPortabilityCase,reviewTrafficTrend,reviewPublisherSignaletique,reviewNumberReuse} from "../backend/src/carrier-lifecycle-assurance.mjs";
 import {reviewTelecomAutonomy,TELECOM_REVIEW_OPERATIONS} from "../backend/src/telecom-autonomy-review.mjs";
 const scope={business_unit:"audiotel_platform",currency:"EUR"};
 const invoice=()=>({...scope,period:"2026-10",carrier_reference:"CARRIER-A",invoice_reference:"INV-001",
@@ -140,4 +140,15 @@ test("each production Docker runtime includes the three pure review imports",()=
   const runtime=c.slice(c.lastIndexOf("FROM node:22-alpine"));
   for(const name of ["arcep-block-planner.mjs","economics-capacity.mjs","mgit-evidence.mjs"])assert.ok(runtime.includes("telephony/prelaunch-not-active/"+name),path+" misses "+name);
  }
+});
+
+test("released numbers require documented reuse dates and cleared rights",()=>{
+ const p={business_unit:"audiotel_platform",number_e164:"+33890123456",assignment_reference:"ASSIGN-001",state:"released",release_on:"2026-11-15",rule_reference:"RULE-001",rights_reference:"RIGHTS-001",portability_cleared:true,complaints_cleared:true};
+ assert.ok(reviewNumberReuse(p,now).blockers.includes("reuse_window_not_documented"));
+ assert.ok(reviewNumberReuse({...p,reuse_not_before:"2026-12-01"},now).blockers.includes("reuse_window_not_elapsed"));
+ const r=reviewNumberReuse({...p,reuse_not_before:"2026-11-30"},now);
+ assert.equal(r.status,"documentary_candidate");
+ assert.equal(r.reuse_authorized,false);
+ assert.equal(r.allocation_authorized,false);
+ assert.throws(()=>reviewNumberReuse({...p,reuse_not_before:"2026-11-01"},now),{code:"PGI_CARRIER_NUMBER_REUSE_INTERVAL"});
 });
