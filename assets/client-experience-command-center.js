@@ -122,7 +122,7 @@ async function loadMonth(x){
   const wanted=utcMonth(x?.server_time);if(!wanted||!sessionKey||demo())return;
   const key=sessionKey+":"+wanted.key;
   if(monthPending||monthKey===key&&Date.now()-monthFetchedAt<120000)return;
-  monthPending=true;monthKey=key;monthFetchedAt=Date.now();monthExpected=wanted;monthData=null;const e=sessionEpoch;
+  monthPending=true;monthKey=key;monthFetchedAt=Date.now();monthExpected=wanted;monthData=null;render(data);const e=sessionEpoch;
   try{const result=await window.PGICustomerApi.portal(wanted.from,wanted.to);if(e===sessionEpoch&&identity(result)===sessionKey)monthData=result;}
   catch{/* No selected-period fallback. */}
   finally{if(e===sessionEpoch){monthPending=false;render(data);}}
