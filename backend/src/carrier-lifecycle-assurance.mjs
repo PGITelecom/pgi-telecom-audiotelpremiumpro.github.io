@@ -123,3 +123,26 @@ export function reviewPublisherSignaletique(input={}){
  for(const k of flags)if(ev[k]!==true)gaps.push(k);
  return Object.freeze({schema_version:"pgi-sva-public-information-review/1",status:gaps.length?"review_required":"documentary_candidate",blockers:gaps,public_information_independently_verified:false,annuaire_publication_authorized:false,number_activation_authorized:false});
 }
+
+// Released numbers are not automatically reusable. The waiting period must
+// come from the applicable rule and assignment record, not a hardcoded guess.
+export function reviewNumberReuse(input={},now=new Date()){
+ shape(input,["business_unit","number_e164","assignment_reference","state","release_on","reuse_not_before","rule_reference","rights_reference","portability_cleared","complaints_cleared"],"NUMBER_REUSE");scope(input);
+ if(typeof input.number_e164!=="string"||!SVA.test(input.number_e164))bad("NUMBER_SCOPE");
+ ref(input.assignment_reference);
+ if(!["never_assigned","released","reserved","assigned","porting","blocked"].includes(input.state))bad("NUMBER_STATE");
+ const at=civil(today(now)),gaps=[];
+ if(!["never_assigned","released"].includes(input.state))gaps.push("number_not_available");
+ for(const key of ["rule_reference","rights_reference"]){if(input[key]==null)gaps.push(key);else ref(input[key]);}
+ if(input.state==="released"){
+  if(input.release_on==null||input.reuse_not_before==null)gaps.push("reuse_window_not_documented");
+  else {
+   const released=civil(input.release_on),reuse=civil(input.reuse_not_before);
+   if(reuse<released||released>at)bad("NUMBER_REUSE_INTERVAL");
+   if(at<reuse)gaps.push("reuse_window_not_elapsed");
+  }
+  if(input.portability_cleared!==true)gaps.push("portability_not_cleared");
+  if(input.complaints_cleared!==true)gaps.push("complaints_not_cleared");
+ }
+ return Object.freeze({schema_version:"pgi-sva-number-reuse-review/1",number_e164:input.number_e164,status:gaps.length?"blocked":"documentary_candidate",blockers:gaps,rights_independently_verified:false,reuse_authorized:false,allocation_authorized:false});
+}
