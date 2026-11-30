@@ -49,6 +49,6 @@ test("scanner does not expire an incident merely because the data stopped arrivi
  const scan=src.slice(src.indexOf("async scanVoiceIncidents(){"),src.indexOf("async listCalls(",src.indexOf("async scanVoiceIncidents(){")));
  assert.ok(scan.includes("canResolveVoiceIncident("));
  assert.ok(scan.includes("latest_completed_bucket"));
- assert.ok(scan.includes("AND state='open' AND last_detected_at=$2 RETURNING id"));
+ assert.ok(scan.includes("AND state='open' AND last_detected_at=$2::timestamptz RETURNING id"));
  assert.ok(!scan.includes("last_detected_at<now()-interval"));
 });
