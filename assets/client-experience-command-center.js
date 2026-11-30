@@ -1,12 +1,14 @@
+import {permitted,identity,utcMonth,monthMetrics,finite} from "./client-professional-model.js";
+import {renderProfessional,clearProfessional} from "./client-professional-workspace.js";
 const $=id=>document.getElementById(id);
 const nf=(v,d=0)=>new Intl.NumberFormat("fr-FR",{maximumFractionDigits:d}).format(Number(v)||0);
 const money=(v,c="EUR")=>{try{return new Intl.NumberFormat("fr-FR",{style:"currency",currency:c,maximumFractionDigits:2}).format(Number(v)||0)}catch{return nf(v,2)+" "+c}};
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const DEFAULTS={calls_below:{enabled:false,threshold:10},abandon_rate_above:{enabled:false,threshold:25},revenue_target:{enabled:false,threshold:100},drop_vs_average:{enabled:false,threshold:30}};
-let data=null,prefs={alerts:structuredClone(DEFAULTS)},monthData=null,dialog=null,busy=false,loadedPrefs=false,monthKey="";
+let data=null,prefs={alerts:structuredClone(DEFAULTS)},monthData=null,dialog=null,busy=false,loadedPrefs=false,prefsReady=false,monthKey="",monthExpected=null,monthFetchedAt=0,monthPending=false,sessionKey=null,sessionEpoch=0;
 
 function cfg(){return window.PGI_CONFIG||{}}
-function demo(){const c=cfg();return c.mode==="demo"||!c.apiBaseUrl}
+function demo(){const c=cfg();return c.mode==="demo"||!c.apiBaseUrl||new URLSearchParams(location.search).get("demo")==="1"}
 function cookie(name){const p=encodeURIComponent(name)+"=";for(const raw of String(document.cookie||"").split(";")){const x=raw.trim();if(x.startsWith(p))try{return decodeURIComponent(x.slice(p.length))}catch{return x.slice(p.length)}}return ""}
 async function preferenceRequest(method="GET",body){
   const c=cfg(),base=String(c.apiBaseUrl||"").replace(/\/$/,""),headers={Accept:"application/json"};
@@ -54,17 +56,17 @@ function serverDay(x){return String(x?.server_time||new Date().toISOString()).sl
 function todayMetrics(x){
   const day=serverDay(x),rows=(x?.series||[]).filter(r=>String(r.bucket_date||r.bucket||"").slice(0,10)===day);
   if(rows.length){return rows.reduce((a,r)=>{a.calls+=Number(r.calls_total||0);a.abandoned+=Number(r.calls_abandoned||0);a.revenue+=Number(r.generated_revenue_ttc||0);return a},{calls:0,abandoned:0,revenue:0})}
-  const a=aggregate(x);return {calls:a.calls,abandoned:a.abandoned,revenue:a.revenue};
+  return null;
 }
 function completedRows(x){
   const day=serverDay(x);return (x?.series||[]).filter(r=>String(r.bucket_date||r.bucket||"").slice(0,10)<day).sort((a,b)=>String(a.bucket_date||a.bucket).localeCompare(String(b.bucket_date||b.bucket)));
 }
 function evaluateAlerts(x){
-  const a=prefs.alerts||DEFAULTS,t=todayMetrics(x),rate=t.calls?t.abandoned/t.calls*100:0,out=[];
-  if(a.calls_below?.enabled&&t.calls<Number(a.calls_below.threshold||0))out.push("Activité du jour sous le seuil : "+nf(t.calls)+" appel(s) pour un seuil de "+nf(a.calls_below.threshold)+".");
-  if(a.abandon_rate_above?.enabled&&rate>Number(a.abandon_rate_above.threshold||0))out.push("Abandons au-dessus du seuil : "+nf(rate,1)+" %.");
+  const a=prefs.alerts||DEFAULTS,t=todayMetrics(x),rate=t?.calls?t.abandoned/t.calls*100:0,out=[];
+  if(t&&a.calls_below?.enabled&&t.calls<Number(a.calls_below.threshold||0))out.push("Activité du jour sous le seuil : "+nf(t.calls)+" appel(s) pour un seuil de "+nf(a.calls_below.threshold)+".");
+  if(t&&a.abandon_rate_above?.enabled&&rate>Number(a.abandon_rate_above.threshold||0))out.push("Abandons au-dessus du seuil : "+nf(rate,1)+" %.");
   const currency=x?.tenant?.default_currency||"EUR";
-  if(a.revenue_target?.enabled&&t.revenue>=Number(a.revenue_target.threshold||0))out.push("Objectif du jour atteint : "+money(t.revenue,currency)+" de montant service TTC.");
+  if(t&&permitted(x,"finance.read",demo())&&(x.financial_by_currency||[]).length===1&&a.revenue_target?.enabled&&t.revenue>=Number(a.revenue_target.threshold||0))out.push("Objectif du jour atteint : "+money(t.revenue,currency)+" de montant service TTC.");
   const done=completedRows(x);if(a.drop_vs_average?.enabled&&done.length>=3){
     const last=done[done.length-1],base=done.slice(Math.max(0,done.length-8),-1),avg=base.reduce((s,r)=>s+Number(r.calls_total||0),0)/Math.max(1,base.length),lv=Number(last.calls_total||0),drop=avg>0?(avg-lv)/avg*100:0;
     if(drop>=Number(a.drop_vs_average.threshold||0))out.push("Baisse d’activité détectée sur le dernier jour complet : "+nf(drop,1)+" % sous la moyenne récente.");
@@ -79,10 +81,10 @@ function renderAlerts(x){
   return '<article class="ccx-card"><div class="ccx-head"><div><div class="ccx-kicker">MES ALERTES</div><h3>Seuils personnels</h3></div><span class="ccx-status '+(count?"warn":"ok")+'">'+count+' active'+(count>1?"s":"")+'</span></div><div class="ccx-alerts">'+(alerts.length?alerts.map(v=>'<div class="ccx-alert">'+esc(v)+'</div>').join(""):'<div class="ccx-alert ok">Aucune alerte personnalisée déclenchée avec les données disponibles.</div>')+'</div><div class="ccx-actions"><button id="ccx-alert-settings" class="cp-ghost ccx-btn" type="button">Configurer mes seuils</button></div><p class="ccx-note">Pour l’instant, les alertes apparaissent dans le portail. Aucun SMS, e-mail ou push externe n’est branché.</p></article>';
 }
 function renderProjection(){
-  const x=monthData||data;if(!x)return '<article class="ccx-card"><div class="ccx-kicker">PROJECTION</div><h3>Fin de mois</h3><p class="ccx-note">Calcul en préparation.</p></article>';
-  const a=aggregate(x),now=new Date(x.server_time||Date.now()),start=new Date(now.getFullYear(),now.getMonth(),1),next=new Date(now.getFullYear(),now.getMonth()+1,1),days=(next-start)/86400000,elapsed=Math.max(.25,(now-start)/86400000),factor=days/elapsed;
-  if(!Number.isFinite(factor)||elapsed<.5)return '<article class="ccx-card"><div class="ccx-kicker">PROJECTION</div><h3>Fin de mois</h3><p class="ccx-note">Données encore insuffisantes pour une projection utile.</p></article>';
-  return '<article class="ccx-card"><div class="ccx-head"><div><div class="ccx-kicker">PROJECTION</div><h3>Fin de mois</h3></div><span class="ccx-status warn">'+nf(elapsed,1)+' j observés</span></div><div class="ccx-projection"><div><span>Appels projetés</span><strong>'+nf(a.calls*factor)+'</strong></div><div><span>Minutes projetées</span><strong>'+nf(a.billable/60*factor,0)+'</strong></div><div><span>Montant TTC projeté</span><strong>'+money(a.revenue*factor,a.currency)+'</strong></div><div><span>Reversement projeté</span><strong>'+money(a.payout*factor,a.currency)+'</strong></div></div><p class="ccx-note">Projection non contractuelle fondée sur le rythme moyen observé depuis le début du mois. Elle sera recalculée à chaque actualisation.</p></article>';
+  const m=monthMetrics(monthData,monthExpected,demo()),elapsed=monthExpected?.elapsed;
+  if(!m||!Number.isFinite(elapsed)||elapsed<3||m.calls===null||m.calls<20)return '<article class="ccx-card"><div class="ccx-kicker">PROJECTION</div><h3>Fin de mois</h3><p class="ccx-note">Historique mensuel comparable insuffisant. Aucune projection inventée.</p></article>';
+  const factor=monthExpected.days/elapsed,amount=(v)=>v===null?"N/D":money(v*factor,m.currency);
+  return '<article class="ccx-card"><div class="ccx-head"><div class="ccx-kicker">PROJECTION</div><span class="ccx-status warn">'+nf(elapsed,1)+' j observés</span></div><h3>Fin de mois UTC</h3><div class="ccx-projection"><div><span>Appels projetés</span><strong>'+nf(m.calls*factor)+'</strong></div><div><span>Minutes projetées</span><strong>'+(m.minutes===null?"N/D":nf(m.minutes*factor))+'</strong></div>'+(m.finance?'<div><span>Montant service TTC</span><strong>'+esc(amount(m.revenue))+'</strong></div>':"")+'</div><p class="ccx-note">Projection indicative au rythme observé. Les règlements et paiements ne sont pas projetés.</p></article>';
 }
 function renderNext(x){
   const h=health(x),next=h.items.find(i=>!["Actif","Vérifié","Attribué et validé","Configuré","Non"].includes(i[1]));
@@ -101,24 +103,44 @@ function renderSteps(x){
   $("ccx-activation-badge").textContent=all?"Prêt pour branchement externe":"Préparation interne";
 }
 function render(x){
-  data=x;ensure();$("client-command-center").innerHTML=renderHealth(x)+renderAlerts(x)+renderProjection()+renderNext(x);renderSteps(x);
+  if(!x||!sessionKey)return;data=x;ensure();$("client-command-center").innerHTML=renderHealth(x)+renderAlerts(x)+renderProjection()+renderNext(x);renderSteps(x);
+  renderProfessional({data:x,metrics:monthMetrics(monthData,monthExpected,demo()),prefs,prefsReady,saveGoal,demo:demo(),key:sessionKey});
   $("ccx-alert-settings")?.addEventListener("click",openDialog);
 }
 function normalize(p){
   const src=p?.alerts||{},out={};
   for(const [k,d] of Object.entries(DEFAULTS)){const r=src[k]||{};out[k]={enabled:r.enabled===true,threshold:Number.isFinite(Number(r.threshold))?Number(r.threshold):d.threshold}}
+  const g=src.monthly_payout_goal;if(g&&/^[A-Z]{3}$/.test(g.currency||"")&&finite(g.threshold)!==null&&g.threshold>=1&&g.threshold<=100000000)out.monthly_payout_goal={enabled:g.enabled===true,threshold:Number(g.threshold),currency:g.currency};
   return {alerts:out,updated_at:p?.updated_at||null};
 }
 async function loadPrefs(){
-  if(loadedPrefs)return;loadedPrefs=true;
-  if(demo()){try{prefs=normalize(JSON.parse(localStorage.getItem("pgi-client-alert-preferences")||"null"))}catch{prefs=normalize(null)};render(data);return}
-  try{prefs=normalize(await preferenceRequest());render(data)}catch{prefs=normalize(null)}
+  if(loadedPrefs||!sessionKey)return;loadedPrefs=true;const e=sessionEpoch;
+  if(demo()){prefs=normalize(null);prefsReady=false;render(data);return;}
+  try{const p=await preferenceRequest();if(e!==sessionEpoch)return;prefs=normalize(p);prefsReady=true;render(data);}catch{if(e===sessionEpoch){loadedPrefs=false;prefsReady=false;}}
 }
-function monthStartIso(now){const d=new Date(now);return new Date(d.getFullYear(),d.getMonth(),1).toISOString()}
 async function loadMonth(x){
-  const now=x?.server_time||new Date().toISOString(),key=String(now).slice(0,7);if(monthKey===key&&monthData)return;monthKey=key;
-  if(demo()){monthData=x;render(x);return}
-  try{monthData=await window.PGICustomerApi.portal(monthStartIso(now),now);render(x)}catch{monthData=x;render(x)}
+  const wanted=utcMonth(x?.server_time);if(!wanted||!sessionKey||demo())return;
+  const key=sessionKey+":"+wanted.key;
+  if(monthPending||monthKey===key&&Date.now()-monthFetchedAt<120000)return;
+  monthPending=true;monthKey=key;monthFetchedAt=Date.now();monthExpected=wanted;monthData=null;const e=sessionEpoch;
+  try{const result=await window.PGICustomerApi.portal(wanted.from,wanted.to);if(e===sessionEpoch&&identity(result)===sessionKey)monthData=result;}
+  catch{/* No selected-period fallback. */}
+  finally{if(e===sessionEpoch){monthPending=false;render(data);}}
+}
+async function saveGoal(goal){
+ if(!prefsReady||busy||demo()||!permitted(data,"finance.read"))throw Error("PREFERENCE_UNAVAILABLE");
+ const e=sessionEpoch;busy=true;
+ try{const next=await preferenceRequest("PUT",{alerts:{...prefs.alerts,monthly_payout_goal:goal}});if(e!==sessionEpoch)throw Error("SESSION_CHANGED");prefs=normalize(next);render(data);}
+ finally{if(e===sessionEpoch)busy=false;}
+}
+function resetSession(){
+ sessionEpoch++;sessionKey=null;data=null;monthData=null;monthExpected=null;monthKey="";monthFetchedAt=0;monthPending=false;loadedPrefs=false;prefsReady=false;busy=false;prefs=normalize(null);
+ if(dialog?.open)dialog.close();clearProfessional();
+}
+function acceptPortal(x){
+ const key=demo()?"demo":identity(x);if(!key){resetSession();return;}
+ if(key!==sessionKey){resetSession();sessionKey=key;}
+ render(x);loadPrefs();loadMonth(x);
 }
 function ensureDialog(){
   if(dialog)return dialog;dialog=document.createElement("dialog");dialog.className="ccx-dialog";dialog.innerHTML='<form id="ccx-alert-form" class="ccx-form"><div class="ccx-kicker">MES ALERTES</div><h2>Configurer mes seuils</h2><p class="ccx-note">Ces règles sont personnelles à votre compte. Elles n’envoient rien vers un fournisseur externe.</p><div class="ccx-form-grid"><div class="ccx-setting"><label><input id="ccx-calls-enabled" type="checkbox"> Activité du jour sous un seuil</label><input id="ccx-calls-value" type="number" min="0" max="1000000" step="1"></div><div class="ccx-setting"><label><input id="ccx-abandon-enabled" type="checkbox"> Abandons au-dessus de (%)</label><input id="ccx-abandon-value" type="number" min="0" max="100" step="1"></div><div class="ccx-setting"><label><input id="ccx-revenue-enabled" type="checkbox"> Objectif TTC du jour atteint</label><input id="ccx-revenue-value" type="number" min="0" max="100000000" step="1"></div><div class="ccx-setting"><label><input id="ccx-drop-enabled" type="checkbox"> Baisse vs moyenne récente (%)</label><input id="ccx-drop-value" type="number" min="0" max="100" step="1"></div></div><p id="ccx-alert-message" class="cp-form-message"></p><div class="ccx-dialog-actions"><button id="ccx-alert-cancel" class="cp-ghost" type="button">Annuler</button><button class="cp-primary" type="submit">Enregistrer</button></div></form>';document.body.appendChild(dialog);
@@ -129,7 +151,7 @@ function openDialog(){
   $("ccx-alert-message").textContent="";d.showModal?d.showModal():d.setAttribute("open","");
 }
 async function savePrefs(e){
-  e.preventDefault();if(busy)return;busy=true;const msg=$("ccx-alert-message"),payload={alerts:{
+  e.preventDefault();if(busy||!sessionKey||(!demo()&&!prefsReady))return;const epoch=sessionEpoch;busy=true;const msg=$("ccx-alert-message"),payload={alerts:{
     calls_below:{enabled:$("ccx-calls-enabled").checked,threshold:Number($("ccx-calls-value").value||0)},
     abandon_rate_above:{enabled:$("ccx-abandon-enabled").checked,threshold:Number($("ccx-abandon-value").value||0)},
     revenue_target:{enabled:$("ccx-revenue-enabled").checked,threshold:Number($("ccx-revenue-value").value||0)},
@@ -137,10 +159,11 @@ async function savePrefs(e){
   }};
   try{
     if(demo()){localStorage.setItem("pgi-client-alert-preferences",JSON.stringify(payload));prefs=normalize(payload)}
-    else prefs=normalize(await preferenceRequest("PUT",payload));
-    dialog.close();render(data);
-  }catch(err){msg.textContent="Enregistrement impossible : "+(err?.code||"ERREUR")}
-  finally{busy=false}
+    else {const next=await preferenceRequest("PUT",payload);if(epoch!==sessionEpoch)return;prefs=normalize(next);}
+    if(epoch===sessionEpoch){dialog.close();render(data);}
+  }catch(err){if(epoch===sessionEpoch)msg.textContent="Enregistrement impossible : "+(err?.code||"ERREUR")}
+  finally{if(epoch===sessionEpoch)busy=false}
 }
-document.addEventListener("pgi:portal-loaded",e=>{const x=e.detail?.data||{};render(x);loadPrefs();loadMonth(x)});
-if(window.PGIClientPortalData){render(window.PGIClientPortalData);loadPrefs();loadMonth(window.PGIClientPortalData)}
+document.addEventListener("pgi:portal-loaded",e=>acceptPortal(e.detail?.data||{}));
+document.addEventListener("pgi:portal-session-cleared",resetSession);
+if(window.PGIClientPortalData)acceptPortal(window.PGIClientPortalData);
