@@ -22,7 +22,7 @@ import {planVoiceEdge} from "./src/voice-edge-plan.mjs";
 import {voiceRiskSnapshot} from "./src/voice-risk-review.mjs";
 import {startWorkers} from "./src/workers.mjs";
 import {runCustomerOperationsCron} from "./src/customer-operations-cron.mjs";
-import {executiveWorkspace} from "./src/executive-workspace.mjs";
+import {executiveWorkspace,trackedExecutiveJob} from "./src/executive-workspace.mjs";
 import {createPortabilityQueueHandlers} from "./src/portability-automation.mjs";
 import {createOutboundPortabilityQueueHandlers} from "./src/outbound-portability-automation.mjs";
 import {webauthnConfigured,publicPasskeyOptions,verifyWebAuthnState,validateWebAuthnRegistration,verifyWebAuthnAssertion} from "./src/webauthn.mjs";
@@ -307,7 +307,7 @@ export function createBackend(options={}){
 
       if(method==="GET"&&pathname==="/api/v1/internal/daily-report/run"){
         authorizeCron(req,config);
-        const result=await runDailyReportCron({store,config,now:new Date()});
+        const result=await trackedExecutiveJob(store,"daily_report",()=>runDailyReportCron({store,config,now:new Date()}));
         return done(res,metrics,started,"daily_report.run",result.ok===false?503:200,result);
       }
 
@@ -327,12 +327,12 @@ export function createBackend(options={}){
 
       if(method==="GET"&&pathname==="/api/v1/internal/customer-operations/run"){
         authorizeCron(req,config);
-        const result=await runCustomerOperationsCron({store,config});
+        const result=await trackedExecutiveJob(store,"portability",()=>runCustomerOperationsCron({store,config}));
         return done(res,metrics,started,"customer_operations.run",result.ok===false?503:200,result);
       }
       if(method==="GET"&&pathname==="/api/v1/internal/accounting/refresh"){
         authorizeCron(req,config);
-        const result=await refreshExpertAccountingLedger(store,{sub:"system-accounting-cron"});
+        const result=await trackedExecutiveJob(store,"accounting",()=>refreshExpertAccountingLedger(store,{sub:"system-accounting-cron"}));
         return done(res,metrics,started,"accounting_expert.auto_refresh",200,{ok:true,...result});
       }
 
