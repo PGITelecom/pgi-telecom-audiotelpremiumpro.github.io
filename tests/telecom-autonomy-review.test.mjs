@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {auditCarrierInvoice,reviewCarrierMargin} from "../backend/src/carrier-cost-assurance.mjs";
 import {planCarrierSwitchReview,CARRIER_SWITCH_GATES,reviewCarrierContractCalendar,reviewPortabilityCase,reviewTrafficTrend,reviewPublisherSignaletique} from "../backend/src/carrier-lifecycle-assurance.mjs";
 import {reviewTelecomAutonomy,TELECOM_REVIEW_OPERATIONS} from "../backend/src/telecom-autonomy-review.mjs";
@@ -131,4 +132,12 @@ test("revenue recovery can read stored PGI expectations without trusting supplie
  assert.equal(r.result.reconciliation.expected_source,"pgi_stored_connected_call_expectations");
  assert.ok(sql.every(s=>s.startsWith("SELECT")));
  assert.equal(r.result.bank_receipt_verified,false);
+});
+
+test("each production Docker runtime includes the three pure review imports",()=>{
+ for(const path of ["Dockerfile","infra/Dockerfile.platform","Dockerfile.vercel"]){
+  const c=readFileSync(new URL("../"+path,import.meta.url),"utf8");
+  const runtime=c.slice(c.lastIndexOf("FROM node:22-alpine"));
+  for(const name of ["arcep-block-planner.mjs","economics-capacity.mjs","mgit-evidence.mjs"])assert.ok(runtime.includes("telephony/prelaunch-not-active/"+name),path+" misses "+name);
+ }
 });
