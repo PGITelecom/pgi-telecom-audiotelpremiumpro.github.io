@@ -236,7 +236,7 @@ contribution des appels, exceptions de règlement/contrat, routes opérateurs.
 Aucune lecture supplémentaire de la base ni nouveau cron. Les erreurs
 de cette section ne bloquent pas le bilan existant. Les identifiants
 déterministes et le journal de couverture sont retournés dans le résultat ;
-ils ne constituent pas encore un journal persistant multi-exécution.
+ils sont complétés par la persistance décrite ci-dessous.
 Les montants des différentes catégories de risque ne sont jamais additionnés,
 car les périmètres peuvent se recouper.
 
@@ -254,8 +254,16 @@ Trois nouvelles revues authentifiées :
 
 Ces trois revues sont disponibles à la demande ; leur alimentation
 automatique exige une collecte fiable des coûts, historiques, acquisitions,
-relevés et contrats. Les connexions réelles des opérateurs et la persistance
-du journal restent à implémenter après qualification des données.
+relevés et contrats. Les connexions réelles des opérateurs restent à implémenter après qualification des données.
 Aucun écran, abonnement, migration de production, changement de tarif,
 envoi de réclamation ni activation réseau. Les tests de régression sont
 intégrés aux contrôles de release.
+
+Le journal interne utilise désormais audit_log, avec verrou transactionnel
+non bloquant par date et déduplication par empreinte de revue. Un résultat
+modifié peut être enregistré séparément. Seuls les codes, références,
+priorités et états de couverture sont persistés. Aucun montant détaillé
+ou identifiant client. En cas d'échec ou de concurrence, le bilan
+indique que la persistance n'est pas confirmée. Aucune migration nécessaire.
+La persistance est limitée au bilan existant après déploiement ; elle ne
+constitue pas encore un journal exhaustif de tous les workflows.
