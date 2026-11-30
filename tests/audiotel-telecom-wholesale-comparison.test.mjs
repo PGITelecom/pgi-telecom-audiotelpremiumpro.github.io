@@ -42,7 +42,7 @@ test("full operator offer is compared but cannot sign or operate",()=>{
  const first=report.assessments[0];
  assert.equal(first.status,"commercially_comparable_unverified");
  assert.ok(first.projected_economics.estimated_result_before_taxes_minor>0);
- assert.equal(first.projected_economics.meets_seven_cent_reference,true);
+ assert.equal(first.projected_economics.meets_target_margin,null);
  assert.equal(first.carrier_accepted_in_reality,false);
  assert.equal(first.written_offer_authenticated,false);
  assert.equal(first.engagement_authorized,false);
@@ -78,6 +78,8 @@ test("operator-level minimum is reported and shortfall is provisioned, not hidde
  })});
  const report=assessAudiotelWholesaleDrafts(input([a]));
  assert.equal(report.assessments[0].global_minimum_minutes_per_month,50000);
+ assert.equal(report.assessments[0].status,"operator_global_minimum_conflict");
+ assert.deepEqual(report.economically_ranked_unverified_proposal_refs,[]);
  const withMinimum=report.assessments[0].projected_economics;
  const without=assessAudiotelWholesaleDrafts(input([offer()])).assessments[0].projected_economics;
  assert.equal(without.estimated_result_before_taxes_minor-
