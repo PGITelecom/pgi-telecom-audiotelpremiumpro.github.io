@@ -21,6 +21,7 @@ import {evaluateWholesaleTiers} from "./src/wholesale-tier-economics.mjs";
 import {planVoiceEdge} from "./src/voice-edge-plan.mjs";
 import {voiceRiskSnapshot} from "./src/voice-risk-review.mjs";
 import {startWorkers} from "./src/workers.mjs";
+import {runCustomerOperationsCron} from "./src/customer-operations-cron.mjs";
 import {createPortabilityQueueHandlers} from "./src/portability-automation.mjs";
 import {createOutboundPortabilityQueueHandlers} from "./src/outbound-portability-automation.mjs";
 import {webauthnConfigured,publicPasskeyOptions,verifyWebAuthnState,validateWebAuthnRegistration,verifyWebAuthnAssertion} from "./src/webauthn.mjs";
@@ -323,6 +324,11 @@ export function createBackend(options={}){
         return done(res,metrics,started,"referral_payouts.run",200,{ok:true,...result});
       }
 
+      if(method==="GET"&&pathname==="/api/v1/internal/customer-operations/run"){
+        authorizeCron(req,config);
+        const result=await runCustomerOperationsCron({store,config});
+        return done(res,metrics,started,"customer_operations.run",result.ok===false?503:200,result);
+      }
       if(method==="GET"&&pathname==="/api/v1/internal/accounting/refresh"){
         authorizeCron(req,config);
         const result=await refreshExpertAccountingLedger(store,{sub:"system-accounting-cron"});
