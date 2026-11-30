@@ -38,7 +38,8 @@ export function comparePublicWatch(current,prior,keys){
 export async function readPreviousAutonomy(store,date){
  try{
   if(typeof store?.sql?.unsafe!=="function"||!/^20\d{2}-\d{2}-\d{2}$/.test(date))return null;
-  const [r]=await store.sql.unsafe("SELECT details FROM audit_log WHERE entity_type='daily_intelligence' AND entity_id=($1::date-1)::text AND action='platform.intelligence.review' ORDER BY occurred_at DESC,id DESC LIMIT 1",[date]);
+  const query=tx=>tx.unsafe("SELECT details FROM audit_log WHERE entity_type='daily_intelligence' AND entity_id=($1::date-1)::text AND action='platform.intelligence.review' ORDER BY occurred_at DESC,id DESC LIMIT 1",[date]);
+  const [r]=typeof store.sql.begin==="function"?await store.sql.begin("read only",async tx=>{await tx.unsafe("SET LOCAL statement_timeout = '1500ms'");return query(tx);}):await query(store.sql);
   return r?.details||null;
  }catch{return null;}
 }
