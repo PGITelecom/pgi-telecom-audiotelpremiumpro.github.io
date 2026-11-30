@@ -122,3 +122,65 @@ Le programme deviendra actif au prochain cycle du bilan existant après
 un déploiement autorisé, à condition que ce bilan soit configuré et actif.
 Les paiements, changements de tarifs, communications externes et
 changements réseau ne sont jamais auto-autorisés par ce module.
+
+
+## Renforcement de fiabilité et d'exploitation (suite)
+
+Cette section remplace les anciennes limites du contrôle historique et
+les indications de sources non raccordées ci-dessus.
+
+1. Historique : une requête SQL cohérente sur 15 segments UTC de 24 h
+   permet jusqu'à 150 000 appels, avec relecture intégrale en 60 segments
+   de 6 h (plafond théorique 600 000 appels) en cas de dépassement.
+   Chaque segment demeure borné à 10 001 lignes pour détecter les troncatures.
+   Le délai serveur est de 3,5 s par requête et une seule reprise transitoire
+   est autorisée. Un dépassement final, un timeout ou une divergence avec
+   le bilan financier rend l'observation indisponible, jamais partiellement
+   valide. Le bilan financier conserve ses propres limites, dont dépend le
+   rapprochement du dernier jour. Aucune capacité réelle garantie.
+2. Sources complémentaires : les sept axes supplémentaires peuvent désormais
+   recevoir une observation partielle, à partir des échéances et contrats
+   enregistrés (trésorerie et offres), du compte de dossiers HubSpot dans le
+   pipeline et sous le propriétaire déjà configurés (commercial), des CDR/MOS
+   (réseau), des exercices de restauration enregistrés dans la table existante
+   disaster_recovery_drills, et de sept pages publiques fixes (veille).
+   ARCEP, AF2M, DGCCRF, CNIL, ACPR, tarifs Dialotel et guide Axialys sont lus
+   sans cookie applicatif ni identifiant client. Maximum 2 Mo et 2,5 s par
+   page, redirections refusées, aucun contenu brut conservé. Une différence
+   d'empreinte HTML peut provenir d'un changement technique, et n'est pas
+   une interprétation juridique ou une comparaison tarifaire validée.
+   Les lectures externes sont activées par défaut en mode production lors
+   du bilan existant, désactivées en mode simulateur, avec désactivation
+   possible par PGI_AUTONOMY_EXTERNAL_READS_ENABLED=false. Le CRM utilise
+   le token déjà configuré ; pas de nouveau secret dans le dépôt.
+3. PostgreSQL : test ajouté à l'étape d'intégration existante, sur le
+   schéma migré et un jeu isolé de 12 336 appels connectés EUR.
+   Les appels internes, autres devises, échecs et bornes exclues sont
+   contrôlés. Les tables temporaires disparaissent en fin de transaction.
+   Aucun test exécuté sur la base de production.
+4. Reprise : retry borné pour les erreurs SQL transitoires, isolation des
+   collectes optionnelles, nouvelle tentative au cycle existant suivant.
+   Le journal historique est lu avec timeout et sans écriture sur les
+   sources. Le cron, le destinataire, la clé Resend et le calendrier
+   existants restent inchangés. L'idempotence d'envoi et la disponibilité
+   effective des sources restent à vérifier en production.
+5. Mesure : stockage minimal d'un agrégat quotidien de contribution
+   enregistrée, uniquement si tous les appels du périmètre sont évaluables,
+   y compris les journées déficitaires, et d'empreintes publiques dans le
+   journal interne existant. Comparaison exacte en micro-euros avec le
+   précédent cutoff distant de 24 h ; absence d'historique ou changement
+   de cutoff = N/D. Comptage des signaux persistants et non réobservés
+   seulement pour des sources de même état de couverture. Aucun gain
+   causal ou résolution certifiée. Seuil robuste de volume (médiane et
+   écart absolu médian) recalculé sur la fenêtre, en confirmation séparée
+   de l'alerte historique, sans supprimer celle-ci.
+
+Les quinze axes ont une voie d'observation automatique mais les sources
+peuvent rester indisponibles. L'accès bancaire aux fonds propres, les
+coûts complets et conditions réelles, les mesures de capacité, les preuves
+indépendantes de sauvegarde et la validation juridique restent nécessaires.
+Les lectures de CRM et de pages publiques sont préparées dans le code ;
+elles ne constituent pas une recette des accès réels. Aucun changement de
+tarif, paiement, bascule, démarchage ni action externe n'est autorisé.
+Aucun déploiement, nouvelle table, nouvel abonnement ni nouvelle tâche.
+La validation CI de ce renforcement doit être confirmée sur le commit final.
