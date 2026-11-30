@@ -529,10 +529,20 @@ if(RUNTIME.mode==="production")import("./direct-sva-cockpit-entry.js").then(m=>m
 break;
 }
 }
+var executiveWorkspacePromise=null,executiveWorkspaceModule=null,executiveWorkspaceContext=null;
+function updateExecutiveWorkspace(rows){
+var authorized=RUNTIME.mode!=="production"||!!(state.authUser&&["admin","finance","readonly"].includes(state.authUser.role));
+if(!authorized){executiveWorkspaceContext={authorized:false};if(executiveWorkspaceModule)executiveWorkspaceModule.renderExecutiveWorkspace(executiveWorkspaceContext);return;}
+if(state.activeView!=="overview")return;
+executiveWorkspaceContext={authorized:authorized,demo:RUNTIME.mode!=="production",fresh:RUNTIME.mode==="production"&&state.diagnostics.apiStatus==="ok"&&!!state.serverSummary,metrics:currentAggregate(rows),currency:state.marketCurrency||"EUR",market:state.market,period:state.period,syncedAt:state.lastSyncAt?new Date(state.lastSyncAt).toISOString():null};
+if(executiveWorkspaceModule){executiveWorkspaceModule.renderExecutiveWorkspace(executiveWorkspaceContext);return;}
+if(!executiveWorkspacePromise)executiveWorkspacePromise=import("./executive-workspace.js").then(function(m){executiveWorkspaceModule=m;if(executiveWorkspaceContext)m.renderExecutiveWorkspace(executiveWorkspaceContext);}).catch(function(){executiveWorkspacePromise=null;});
+}
 function render(){
 var started=performance.now();
 var rows=filteredCalls();
 renderActiveView(rows);
+updateExecutiveWorkspace(rows);
 var now=new Date();
 state.diagnostics.lastRenderMs=Math.max(0,performance.now()-started);
 var syncDate=RUNTIME.mode==="production"&&state.lastSyncAt?new Date(state.lastSyncAt):now;
