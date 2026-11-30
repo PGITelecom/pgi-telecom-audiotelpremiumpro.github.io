@@ -876,3 +876,31 @@ test("platform Business Live reset and snapshot use the real audit timestamp", {
     await store.close();
   }
 });
+
+
+test("autonomous traffic query executes against real PostgreSQL and segmented fixture", {skip:!run}, async()=>{
+ const {collectAutonomousTraffic}=await import("../backend/src/autonomous-competitive-operations.mjs");
+ const store=await PostgresStore.connect(config(),new EventBus());
+ const base={schema_version:"pgi-daily-revenue-assurance/1",status:"documentary_scope_only",business_unit:"audiotel_platform",currency:"EUR",from_utc:"2001-01-15T19:00:00Z",to_utc:"2001-01-16T19:00:00Z",scoped_calls:0};
+ try{
+  // Exercise the real migrated schema, including the read-only transaction.
+  // The historical interval predates all test fixtures.
+  const real=await collectAutonomousTraffic(store,base);
+  assert.equal(real.status,"no_recorded_history");
+  await store.sql.begin(async tx=>{
+   // Temp tables shadow the real tables only on this connection. All fixture
+   // inserts are synthetic and disappear at transaction end.
+   await tx.unsafe("CREATE TEMP TABLE tenants(id bigint PRIMARY KEY,tenant_type text) ON COMMIT DROP");
+   await tx.unsafe("CREATE TEMP TABLE calls(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,tenant_id bigint,started_at timestamptz,currency text,call_status text) ON COMMIT DROP");
+   await tx.unsafe("INSERT INTO tenants VALUES (1,'customer'),(2,'internal'),(3,'customer')");
+   await tx.unsafe("INSERT INTO calls(tenant_id,started_at,currency,call_status) SELECT 1,'2026-11-15 19:00:00+00'::timestamptz+i*interval '1 hour','EUR','connected' FROM generate_series(0,335) i");
+   // Exceed the previous global limit and one daily segment, but not a six-hour segment.
+   await tx.unsafe("INSERT INTO calls(tenant_id,started_at,currency,call_status) SELECT 3,'2026-11-29 19:00:00+00'::timestamptz+i*interval '4 seconds','EUR','connected' FROM generate_series(0,11999) i");
+   await tx.unsafe("INSERT INTO calls(tenant_id,started_at,currency,call_status) VALUES (2,'2026-11-30 00:00:00+00','EUR','connected'),(1,'2026-11-30 00:00:00+00','USD','connected'),(1,'2026-11-30 00:00:00+00','EUR','failed'),(1,'2026-11-30 19:00:00+00','EUR','connected')");
+   await tx.unsafe("CREATE INDEX ON calls(started_at,id)");
+   const r=await collectAutonomousTraffic({readSql:{unsafe:(q,p)=>tx.unsafe(q,p)}},{...base,from_utc:"2026-11-29T19:00:00Z",to_utc:"2026-11-30T19:00:00Z",scoped_calls:12000});
+   assert.equal(r.status,"recorded_history_only");assert.equal(r.total,12336);
+   assert.equal(r.segment_hours,6);assert.equal(r.comparable_tenants,1);assert.equal(r.decline_candidates,0);assert.equal(r.unusual_volume_review,true);
+  });
+ }finally{await store.close();}
+});

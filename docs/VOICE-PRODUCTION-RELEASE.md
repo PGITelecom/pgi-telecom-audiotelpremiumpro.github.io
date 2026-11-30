@@ -1,4 +1,4 @@
-# Mise en production voix indépendante — Audiotel Premium Pro
+# Mise en production voix indépendante : Audiotel Premium Pro
 
 ## État et frontière
 

@@ -58,3 +58,6 @@ async function load(){
   try{render(await request("/platform/control-tower"));}catch(e){body.innerHTML='<p class="ct-note">Control Tower indisponible. '+esc(e.code||e.message||"")+'</p>';}
 }
 export async function open(){const d=ensure();if(!d.open)d.showModal();await load();}
+
+// Loaded only with the existing Control Tower module; no visual changes.
+export function reviewTelecomAutonomy(operation,input){return request("/platform/wholesale/autonomy-review",{operation,input});}

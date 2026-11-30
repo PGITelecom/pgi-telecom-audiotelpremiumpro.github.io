@@ -1,3 +1,4 @@
+import {planDirectSvaAutonomy} from "./direct-sva-independence.mjs";
 // Read-only release dashboard. No external credential, invented compliance
 // status, side effect or commercial launch capability.
 function failure(status,code){const e=new Error(code);e.status=status;e.code=code;return e;}
@@ -22,7 +23,7 @@ const REQUIRED_CONNECTORS=Object.freeze(["ga4","gsc","hubspot","statutory_accoun
 function step(key,label,ok,detail,kind="internal"){
  return Object.freeze({key,label,status:ok?"observed":"blocked",proof_type:kind,detail});
 }
-function safeCount(row,key){const n=Number(row?.[key]);return Number.isSafeInteger(n)&&n>=0?n:0;}
+function safeCount(row,key){const v=row?.[key];if(v==null||v===""||typeof v==="boolean")return null;const n=Number(v);return Number.isSafeInteger(n)&&n>=0?n:null;}
 export async function directSvaProductionReadiness(store){
  if(!store?.readSql?.unsafe)throw failure(503,"DIRECT_SVA_POSTGRES_REQUIRED");
  const sql=store.readSql;
@@ -77,6 +78,8 @@ export async function directSvaProductionReadiness(store){
   generated_at:new Date().toISOString(),
   migration_registry:migrations,
   technical_controls:checks,
+  // No external evidence is inferred from internal controls or installed modules.
+  direct_operator_autonomy:planDirectSvaAutonomy(),
   external_gates:REVIEW_REQUIREMENTS.map(r=>({...r,status:"external_proof_required",
    source:"external_signed_document_or_independent_review"})),
   transition_plans_prepared:transitionCount,

@@ -40,6 +40,15 @@ WITH scoped AS MATERIALIZED (
  FROM evaluated e GROUP BY e.sva_number_id,e.host_carrier_id,e.call_destination_id
 )
 SELECT (SELECT count(*)::int FROM scoped) AS scoped_calls,
+       (SELECT jsonb_build_object(
+        'evaluable_calls',count(contribution)::int,
+        'missing_allocations',count(*) FILTER(WHERE allocation_count=0)::int,
+        'multiple_allocations',count(*) FILTER(WHERE allocation_count>1)::int,
+        'negative_contribution_calls',count(*) FILTER(WHERE contribution<0)::int,
+        'gross_negative_contribution_ht',sum(-contribution) FILTER(WHERE contribution<0)::text,
+        'gross_positive_contribution_ht',sum(contribution) FILTER(WHERE contribution>0)::text,
+        'net_contribution_ht',sum(contribution)::text
+       ) FROM evaluated) AS overview,
        (SELECT count(*)::int FROM grouped) AS total_groups,
        COALESCE((SELECT jsonb_agg(to_jsonb(g)) FROM (
         SELECT g.sva_number_id::text,s.display_number,g.host_carrier_id::text,c.name AS carrier_name,
@@ -71,7 +80,7 @@ export async function callEconomicsSnapshot(store,input={},now=new Date()){
  if(row.scoped_calls>10000)fail("CALL_ECONOMICS_SPLIT_WINDOW_REQUIRED");
  return {schema_version:"pgi-recorded-call-economics/1",currency:"EUR",from_utc:start.toISOString(),to_utc:end.toISOString(),
   scoped_calls:row.scoped_calls,total_groups:row.total_groups,group_limit:100,groups_truncated:row.total_groups>100,
-  groups:row.groups,accounting_basis:"allocated_platform_fee_minus_recorded_technical_and_expert_costs",
+  groups:row.groups,overview:row.overview??null,accounting_basis:"allocated_platform_fee_minus_recorded_technical_and_expert_costs",
   excludes:["general_overhead","tax","unrecorded_costs","direct_settlement_without_call_allocation"],
   bank_receipts_verified:false,cost_completeness_verified:false,contract_evidence_independently_verified:false,
   automatic_tariff_change_authorized:false,routing_change_authorized:false,payout_authorized:false};

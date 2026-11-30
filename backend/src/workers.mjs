@@ -3,6 +3,18 @@ import {evaluateAlerts} from "./alerts.mjs";
 import {drainTransactionalEmails,drainDunningTransactionalEmails} from "./email-dispatcher.mjs";
 import {retrieveStripeCardCheckout} from "./stripe-connect.mjs";
 
+// Do not overlap an unfinished periodic operation in the same process.
+// Distributed leases and durable queue ownership remain separate safeguards.
+export function singleFlightWorker(run,onSkip=()=>{}){
+  let running=false;
+  return async()=>{
+    if(running){onSkip();return;}
+    running=true;
+    try{return await run();}
+    finally{running=false;}
+  };
+}
+
 export function startWorkers({store,eventBus,config,queueHandlers={}}){
   let stopped=false;
   const ownerId=randomUUID();
@@ -10,6 +22,7 @@ export function startWorkers({store,eventBus,config,queueHandlers={}}){
   const stats={
     outboxRuns:0,outboxErrors:0,alertsRuns:0,alertsErrors:0,
     queueRuns:0,queueErrors:0,queueProcessed:0,queueDeadLetters:0,
+    outboxOverlapSkips:0,alertsOverlapSkips:0,queueOverlapSkips:0,
     lastOutboxSuccessAt:null,lastAlertsSuccessAt:null,lastQueueSuccessAt:null,
     lastOutboxErrorAt:null,lastAlertsErrorAt:null,lastQueueErrorAt:null
   };
@@ -149,14 +162,17 @@ export function startWorkers({store,eventBus,config,queueHandlers={}}){
     }
   };
 
-  timers.push(setInterval(runOutbox,1000));
-  timers.push(setInterval(runAlerts,30000));
-  timers.push(setInterval(runQueues,config.workQueuePollMs||1000));
+  const outboxTick=singleFlightWorker(runOutbox,()=>stats.outboxOverlapSkips++);
+  const alertsTick=singleFlightWorker(runAlerts,()=>stats.alertsOverlapSkips++);
+  const queueTick=singleFlightWorker(runQueues,()=>stats.queueOverlapSkips++);
+  timers.push(setInterval(outboxTick,1000));
+  timers.push(setInterval(alertsTick,30000));
+  timers.push(setInterval(queueTick,config.workQueuePollMs||1000));
   for(const t of timers)t.unref?.();
 
-  runOutbox();
-  runAlerts();
-  runQueues();
+  outboxTick();
+  alertsTick();
+  queueTick();
 
   return {
     stats,

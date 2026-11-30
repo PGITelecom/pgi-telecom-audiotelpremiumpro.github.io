@@ -884,3 +884,32 @@ test("public contact endpoint stays minimal and routes replies to the visitor",a
     await app.close();
   }
 });
+
+test("telecom autonomy review uses the existing internal admin API",async()=>{
+ await withServer(async({base})=>{
+  const r=await fetch(base+"/api/v1/platform/wholesale/autonomy-review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operation:"risk_trend",input:{business_unit:"audiotel_platform",carrier_reference:"CARRIER-TEST",baseline_counts:Array(14).fill(10),observed_count:80,comparable_complete_intervals:true}})});
+  assert.equal(r.status,200);const out=await r.json();
+  assert.equal(out.result.status,"unusual_volume_review");
+  assert.equal(out.network_activation_authorized,false);
+  assert.equal(out.payment_authorized,false);
+  const bad=await fetch(base+"/api/v1/platform/wholesale/autonomy-review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operation:"activate",input:{}})});
+  assert.equal(bad.status,422);
+ });
+});
+test("telecom autonomy review is inaccessible without a staff session or CSRF",async()=>{
+ const password="autonomy-test-password-123";
+ const app=createBackend({config:config({authMode:"session",sessionSecret:"x".repeat(40),adminPasswordHash:hashPassword(password)})});
+ const address=await app.listen(),base="http://127.0.0.1:"+address.port;
+ try{
+  const path=base+"/api/v1/platform/wholesale/autonomy-review";
+  const request={method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operation:"risk_trend",input:{business_unit:"audiotel_platform",carrier_reference:"CARRIER-TEST",baseline_counts:[],observed_count:0}})};
+  const unauthorized=await fetch(path,request);
+  assert.ok([401,403].includes(unauthorized.status));
+  const login=await fetch(base+"/api/v1/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:"admin",password})});
+  assert.equal(login.status,200);
+  const cookies=login.headers.getSetCookie().map(s=>s.split(";")[0]).join("; ");
+  assert.ok(cookies.includes("__Host-pgi"));
+  const noCsrf=await fetch(path,{...request,headers:{...request.headers,Cookie:cookies}});
+  assert.equal(noCsrf.status,403);
+ }finally{await app.close();}
+});

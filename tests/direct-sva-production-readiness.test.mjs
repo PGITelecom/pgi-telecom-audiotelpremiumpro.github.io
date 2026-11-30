@@ -14,8 +14,8 @@ const db=(migration,overrides={})=>{
   if(sql.includes("FROM direct_sva_integration_readiness"))
    return overrides.integrations||["ga4","gsc","hubspot","statutory_accounting","network","payment_psp"].map(
     integration_key=>({integration_key,activation_status:"disabled",can_send_data:false}));
-  if(sql.includes("FROM direct_sva_automation_jobs"))return [{pending_count:13}];
-  if(sql.includes("FROM direct_sva_existing_customer_transition_plans"))return [{prepared_count:2}];
+  if(sql.includes("FROM direct_sva_automation_jobs"))return [{pending_count:Object.hasOwn(overrides,"pending_count")?overrides.pending_count:13}];
+  if(sql.includes("FROM direct_sva_existing_customer_transition_plans"))return [{prepared_count:Object.hasOwn(overrides,"prepared_count")?overrides.prepared_count:2}];
   throw Error("unexpected query");
  }};
  return {store:{readSql},commands};
@@ -70,4 +70,12 @@ test("release report uses no credentials or mutation calls",()=>{
   server.indexOf('pathname==="/api/v1/platform/direct-sva-switches"'));
  assert.match(segment,/requireRole\(actor,\["admin"\]\)/);
  assert.match(segment,/directSvaProductionReadiness\(store\)/);
+});
+
+test("unknown counters are not converted to zero",async()=>{
+ const {store}=db(full,{pending_count:null,prepared_count:""});
+ const out=await directSvaProductionReadiness(store);
+ assert.equal(out.automation_jobs_pending,null);
+ assert.equal(out.transition_plans_prepared,null);
+ assert.equal(out.production_launch_authorized,false);
 });
