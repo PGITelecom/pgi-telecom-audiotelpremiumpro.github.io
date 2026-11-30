@@ -1,3 +1,4 @@
+import {planDirectSvaAutonomy} from "./direct-sva-independence.mjs";
 // Read-only release dashboard. No external credential, invented compliance
 // status, side effect or commercial launch capability.
 function failure(status,code){const e=new Error(code);e.status=status;e.code=code;return e;}
@@ -77,6 +78,8 @@ export async function directSvaProductionReadiness(store){
   generated_at:new Date().toISOString(),
   migration_registry:migrations,
   technical_controls:checks,
+  // No external evidence is inferred from internal controls or installed modules.
+  direct_operator_autonomy:planDirectSvaAutonomy(),
   external_gates:REVIEW_REQUIREMENTS.map(r=>({...r,status:"external_proof_required",
    source:"external_signed_document_or_independent_review"})),
   transition_plans_prepared:transitionCount,
