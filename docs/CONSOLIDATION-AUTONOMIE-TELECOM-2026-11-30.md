@@ -131,3 +131,38 @@ automatisation des réclamations et planification des contrôles périodiques.
 La nouvelle API n'effectue ni activation, ni bascule, ni envoi de réclamation.
 La mise en production du logiciel et le lancement commercial sont deux
 décisions distinctes. Ne jamais lever un verrou sur la seule foi d'un test CI.
+
+## Benchmark public et perfectionnement de la qualité de service
+
+Sources consultées le 30 novembre 2026 :
+- https://guide.axialys.com/guide/descriptifs-statistiques-statiques-appels/
+- https://guide.axialys.com/guide/gestion-des-alertes/
+- https://www.dialotel.fr/fonctionnalites/
+- https://www.agoratel.fr/services/hebergement-de-service-audiotel/infos.html
+- https://mayatelecom.fr/?page_id=201
+- https://www.ikacom.fr/numeros-audiotel
+
+Le benchmark porte uniquement sur les fonctionnalités décrites publiquement.
+Il ne constitue ni une recette des logiciels concurrents ni une preuve de
+supériorité. Trois nouvelles opérations de revue complètent les 19 existantes :
+service_performance, settlement_calendar et carrier_quality_cost.
+
+- Performance : périodes UTC bornées et tranches disjointes de 15/30/60 min,
+  dénominateurs pondérés, appels décrochés, abandonnés et échoués séparés,
+  temps d'attente et couverture d'observation, alertes et créneaux prioritaires.
+  Les seuils sont fournis explicitement. Les périodes incomplètes ou sans
+  trafic ne certifient pas un SLA. Le workload équivalent est un plancher
+  moyen par tranche, non un pic de simultanéité ni un engagement de capacité.
+- Reversements : échéances contractuelles fournies, fonds éditeurs isolés
+  de la rémunération PGI, soldes rapportés, litiges et encaissements inconnus
+  distingués. Aucun montant ne constitue une créance ou un paiement vérifié.
+- Comparaison opérateurs : mêmes périmètre et période, volume minimal,
+  couverture déclarée et seuils de qualité explicites. Le front de Pareto
+  compare coûts et qualité sans imposer l'opérateur le moins cher. Aucun
+  changement de route automatique, aucun contrat ou reversement exécuté.
+
+Ces contrôles déterministes réutilisent l'API admin/CSRF existante, sans
+nouvel écran, migration, dépendance, appel opérateur ni abonnement. Ils
+attendent des agrégats et pièces contractuelles réels, ne se déclenchent
+pas périodiquement et ne publient aucun résultat aux clients. Ne jamais
+déduire une meilleure qualité réelle ou un gain garanti des tests synthétiques.
