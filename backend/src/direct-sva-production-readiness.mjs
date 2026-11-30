@@ -23,7 +23,7 @@ const REQUIRED_CONNECTORS=Object.freeze(["ga4","gsc","hubspot","statutory_accoun
 function step(key,label,ok,detail,kind="internal"){
  return Object.freeze({key,label,status:ok?"observed":"blocked",proof_type:kind,detail});
 }
-function safeCount(row,key){const n=Number(row?.[key]);return Number.isSafeInteger(n)&&n>=0?n:0;}
+function safeCount(row,key){const v=row?.[key];if(v==null||v===""||typeof v==="boolean")return null;const n=Number(v);return Number.isSafeInteger(n)&&n>=0?n:null;}
 export async function directSvaProductionReadiness(store){
  if(!store?.readSql?.unsafe)throw failure(503,"DIRECT_SVA_POSTGRES_REQUIRED");
  const sql=store.readSql;
