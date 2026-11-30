@@ -5,6 +5,7 @@ import {collectDailyRevenueAssurance,revenueAssuranceLines} from "./daily-revenu
 import {coordinateDailyIntelligence,intelligenceReportLines} from "./intelligence-engine.mjs";
 import {persistIntelligenceReview} from "./intelligence-journal.mjs";
 import {competitiveDailyLines} from "./competitive-intelligence.mjs";
+import {collectAutonomySources,sourceObservations,attachAutonomyObservations,autonomyOutcomeLines} from "./autonomous-source-observations.mjs";
 import {collectAutonomousTraffic,coordinateAutonomousAxes,mergeAutonomousJournal,autonomousAxesLines} from "./autonomous-competitive-operations.mjs";
 
 const TZ="Europe/Paris";
@@ -120,6 +121,7 @@ export function buildDailyReportText(date,snapshot={}){
     ...intelligenceReportLines(snapshot.intelligence),
     ...competitiveDailyLines(snapshot),
     ...autonomousAxesLines(snapshot.autonomous_axes),
+    ...autonomyOutcomeLines(snapshot.intelligence),
     "Données externes",
     "HubSpot : les tickets PGI restent synchronisés lorsque l intégration CRM est configurée. Ce bilan de secours utilise Neon comme source opérationnelle.",
     unavailable("Google Search Console"),
@@ -146,9 +148,9 @@ export async function runDailyReportCron({store,config,now=new Date()}){
   let intelligence=null,autonomousAxes=null;
   try{intelligence=coordinateDailyIntelligence({date:schedule.date,revenue:revenueAssurance,exceptions:wholesaleExceptions,wholesale});}catch{/* Isolate this optional section from the existing report. */}
   try{
-    const traffic=await collectAutonomousTraffic(store,revenueAssurance);
-    autonomousAxes=coordinateAutonomousAxes({date:schedule.date,snapshot,revenue:revenueAssurance,exceptions:wholesaleExceptions,wholesale,traffic});
-    if(intelligence)intelligence=mergeAutonomousJournal(intelligence,autonomousAxes);
+    const [traffic,sources]=await Promise.all([collectAutonomousTraffic(store,revenueAssurance),collectAutonomySources({store,date:schedule.date,now,config})]);
+    autonomousAxes=coordinateAutonomousAxes({date:schedule.date,snapshot,revenue:revenueAssurance,exceptions:wholesaleExceptions,wholesale,traffic,sourceReviews:sourceObservations(sources,wholesaleExceptions)});
+    if(intelligence)intelligence=attachAutonomyObservations(mergeAutonomousJournal(intelligence,autonomousAxes),sources,revenueAssurance);
   }catch{/* Preserve the existing daily report if the optional review fails. */}
   if(intelligence){
     const journal=await persistIntelligenceReview(store,intelligence);
