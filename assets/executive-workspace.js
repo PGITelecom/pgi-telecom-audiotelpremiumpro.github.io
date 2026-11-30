@@ -12,6 +12,7 @@ const storageKey="pgi-executive-visible-v1";
 function choices(){try{const a=JSON.parse(localStorage.getItem(storageKey));if(Array.isArray(a))return keys.filter(k=>a.includes(k));}catch{}return keys;}
 function save(a){try{localStorage.setItem(storageKey,JSON.stringify(a));}catch{}}
 function mount(){
+ if(!$("pgi-professional-style")){const css=document.createElement("link");css.id="pgi-professional-style";css.rel="stylesheet";css.href="/assets/professional-workspaces.css";document.head.append(css);}
  let root=$("executive-workspace");if(root)return root;
  const anchor=$("view-overview");if(!anchor)return null;
  root=document.createElement("section");root.id="executive-workspace";root.className="pgi-exec";root.hidden=true;
