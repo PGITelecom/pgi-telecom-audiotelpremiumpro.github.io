@@ -22,6 +22,7 @@ COPY --chown=node:node index.html client.html ambassadeur.html paiement-cb-resul
 COPY --chown=node:node site ./site
 COPY --chown=node:node assets ./assets
 COPY --chown=node:node backend ./backend
+COPY --chown=node:node telephony/prelaunch-not-active/arcep-block-planner.mjs telephony/prelaunch-not-active/economics-capacity.mjs telephony/prelaunch-not-active/mgit-evidence.mjs ./telephony/prelaunch-not-active/
 COPY --chown=node:node database ./database
 COPY --chown=node:node scripts/build-static.mjs scripts/direct-sva-seo-plan.mjs scripts/verify-deployment-schema.mjs scripts/start-vercel.sh ./scripts/
 
