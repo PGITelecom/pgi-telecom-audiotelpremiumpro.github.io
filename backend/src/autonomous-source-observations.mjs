@@ -94,7 +94,7 @@ export function sourceObservations(sources={},exceptions){
 // be evaluated. This does not certify external completeness or net profit.
 export function economicObservation(revenue){
  const n=count(revenue?.scoped_calls),amount=revenue?.net_contribution_ht;
- if(revenue?.schema_version!=="pgi-daily-revenue-assurance/1"||revenue.status!=="documentary_scope_only"||revenue.business_unit!=="audiotel_platform"||revenue.currency!=="EUR"||!n||revenue.evaluable_calls!==n||typeof amount!=="string"||! /^-?\d{1,20}\.\d{6}$/.test(amount)||typeof revenue.to_utc!=="string"||Date.parse(revenue.to_utc)-Date.parse(revenue.from_utc)!==86400000)return null;
+ if(revenue?.schema_version!=="pgi-daily-revenue-assurance/1"||!["documentary_scope_only","review_required"].includes(revenue.status)||!Array.isArray(revenue.alerts)||revenue.alerts.some(a=>a!=="loss_making_calls_review")||revenue.business_unit!=="audiotel_platform"||revenue.currency!=="EUR"||!n||revenue.evaluable_calls!==n||typeof amount!=="string"||! /^-?\d{1,20}\.\d{6}$/.test(amount)||typeof revenue.to_utc!=="string"||!/^20\d{2}-\d{2}-\d{2}T\d{2}:00:00Z$/.test(revenue.to_utc)||Date.parse(revenue.to_utc)-Date.parse(revenue.from_utc)!==86400000)return null;
  return {basis:"recorded_call_contribution_v1",cutoff:revenue.to_utc,scoped_calls:n,net_contribution_ht:amount};
 }
 const micro=x=>BigInt(x.replace(".",""));
