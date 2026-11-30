@@ -18,7 +18,7 @@ const AXIS_STATES=new Set(["automatic_recorded_review","automatic_partial_review
 export function axisCoverage(journal){
  const states=new Map();
  for(const r of journal?.coverage||[])if(AXIS_STATES.has(r.status)&&r.source.startsWith("auto_"))states.set(r.source.slice(5),r.status);
- return COMPETITIVE_AXES.map(axis=>({axis,status:states.get(axis)||"not_observed",signals:(journal?.tasks||[]).filter(t=>t.source==="auto_"+axis).length}));
+ return COMPETITIVE_AXES.map(axis=>({axis,status:states.get(axis)||"not_observed",signals:states.has(axis)?(journal?.tasks||[]).filter(t=>t.source==="auto_"+axis).length:null}));
 }
 function validEconomic(e){
  return e?.basis==="recorded_call_contribution_v1"&&typeof e.cutoff==="string"&&Number.isFinite(Date.parse(e.cutoff))&&Number.isSafeInteger(e.scoped_calls)&&e.scoped_calls>0&&typeof e.net_contribution_ht==="string"&&/^-?\d{1,20}\.\d{6}$/.test(e.net_contribution_ht)?e:null;
