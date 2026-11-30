@@ -46,7 +46,7 @@ export function reconcileAudiotelCdrOffline(input={}){
  const f=countByKey(fs.map(x=>row(x,"FREESWITCH")));
  const o=countByKey(op.map(x=>row(x,"OPERATOR")));
  const duplicated=new Set([...f.duplicates,...o.duplicates]);
- const carrierOnly=[],fsOnly=[],mismatch=[],matched=[];
+ const carrierOnly=[],fsOnly=[],mismatch=[],matched=[],withinTolerance=[];
  for(const [k,local] of f.index){
   if(duplicated.has(k))continue;
   const upstream=o.index.get(k);
@@ -61,7 +61,8 @@ export function reconcileAudiotelCdrOffline(input={}){
   if(local.status!=="confirmed"||upstream.status!=="confirmed")
    differences.push("unconfirmed_ledger");
   if(differences.length)mismatch.push(Object.freeze({reference:k,reasons:Object.freeze(differences)}));
-  else matched.push(k);
+  else if(local.eligible_seconds===upstream.eligible_seconds)matched.push(k);
+  else withinTolerance.push(k);
  }
  for(const k of o.index.keys()){
   if(duplicated.has(k))continue;
@@ -72,12 +73,17 @@ export function reconcileAudiotelCdrOffline(input={}){
   business_unit:"audiotel_platform",mode:"offline_simulation",
   compared_freeswitch_records:fs.length,compared_operator_records:op.length,
   exact_match_count:matched.length,
+  within_tolerance_match_count:withinTolerance.length,
+  total_matched_count:matched.length+withinTolerance.length,
+  duration_tolerance_seconds:tol,
+  source_coverage:fs.length===0&&op.length===0?"no_records_supplied":"bounded_batch_only",
   unmatched_local_call_references:Object.freeze(fsOnly.sort()),
   unmatched_operator_call_references:Object.freeze(carrierOnly.sort()),
   duplicate_call_references:Object.freeze([...duplicated].sort()),
   discrepancies:Object.freeze(mismatch.sort((a,b)=>a.reference.localeCompare(b.reference))),
   discrepancy_count:discrepancies,
-  matching_completed:discrepancies===0,
+  matching_completed:discrepancies===0&&fs.length>0&&op.length>0,
+  full_period_completeness_verified:false,
   // Even zero discrepancies does NOT prove signed operator CDR or bank receipts.
   operator_source_authenticated:false,
   actual_bank_receipts_reconciled:false,
