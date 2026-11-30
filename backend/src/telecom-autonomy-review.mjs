@@ -8,7 +8,7 @@ import {normalizeCarrierCsv} from "./carrier-csv-import.mjs";
 import {normalizeCarrierExport} from "./carrier-export-normalizer.mjs";
 import {reconcileWholesaleLedger,reconcileWholesalePreview} from "./wholesale-reconciliation-preview.mjs";
 import {auditCarrierInvoice,reviewCarrierMargin} from "./carrier-cost-assurance.mjs";
-import {planCarrierSwitchReview,reviewCarrierContractCalendar,reviewPortabilityCase,reviewTrafficTrend,reviewPublisherSignaletique} from "./carrier-lifecycle-assurance.mjs";
+import {planCarrierSwitchReview,reviewCarrierContractCalendar,reviewPortabilityCase,reviewTrafficTrend,reviewPublisherSignaletique,reviewNumberReuse} from "./carrier-lifecycle-assurance.mjs";
 import {compareDirectSvaSupplierQuotes} from "./direct-sva-independence.mjs";
 import {planAudiotelArcepBlock} from "../../telephony/prelaunch-not-active/arcep-block-planner.mjs";
 import {estimateAudiotelSipCapacity} from "../../telephony/prelaunch-not-active/economics-capacity.mjs";
@@ -53,7 +53,7 @@ async function recoverRevenue(store,input){
   next_action:disputed.length?"review_contract_and_complete_authenticated_statement_before_drafting_claim":"verify_statement_coverage_and_bank_settlement",
   claim_is_verified_receivable:false,publisher_or_pgi_allocation_verified:false,bank_receipt_verified:false,complaint_sent:false,payout_authorized:false});
 }
-export const TELECOM_REVIEW_OPERATIONS=Object.freeze(["carrier_profile","normalize_profile_export","supplier_comparison","margin","invoice_audit","revenue_recovery","carrier_switch","portability_review","number_inventory","capacity","contract_calendar","risk_trend","signaletique","mgit","voice_flow","direct_payout","economic_routing","volume_tiers"]);
+export const TELECOM_REVIEW_OPERATIONS=Object.freeze(["carrier_profile","normalize_profile_export","supplier_comparison","margin","invoice_audit","revenue_recovery","carrier_switch","portability_review","number_inventory","number_reuse","capacity","contract_calendar","risk_trend","signaletique","mgit","voice_flow","direct_payout","economic_routing","volume_tiers"]);
 export async function reviewTelecomAutonomy(store,request={}){
  shape(request,["operation","input"],"REQUEST");
  if(!TELECOM_REVIEW_OPERATIONS.includes(request.operation)||!obj(request.input))bad("OPERATION");
@@ -69,6 +69,7 @@ export async function reviewTelecomAutonomy(store,request={}){
   case "carrier_switch":result=planCarrierSwitchReview(p);break;
   case "portability_review":result=reviewPortabilityCase(p);break;
   case "number_inventory":result=planAudiotelArcepBlock(p);break;
+  case "number_reuse":result=reviewNumberReuse(p);break;
   case "capacity":result=estimateAudiotelSipCapacity(p);break;
   case "contract_calendar":result=reviewCarrierContractCalendar(p);break;
   case "risk_trend":result=reviewTrafficTrend(p);break;
