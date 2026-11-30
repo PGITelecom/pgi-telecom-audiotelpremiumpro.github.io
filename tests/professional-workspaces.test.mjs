@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {utcMonth,monthMetrics,permitted,identity,payoutCalendar,customerSignals,advice,csvReport} from "../assets/client-professional-model.js";
 import {executiveMetrics} from "../assets/executive-workspace.js";
-import {publicExecutiveJournal,executiveWorkspace} from "../backend/src/executive-workspace.mjs";
+import {publicExecutiveJournal,executiveWorkspace,trackedExecutiveJob,recordExecutiveJob} from "../backend/src/executive-workspace.mjs";
 const range=utcMonth("2026-11-30T19:00:00Z");
 const fixture={user:{id:"u1",permissions:["finance.read","routing.read","incidents.read"]},tenant:{id:5,default_currency:"EUR"},range:{from:range.from,to:range.to},metric_ranges:Object.fromEntries(["calls","minutes","revenue","payout"].map(k=>[k,{from:range.from,to:range.to}])),financial_by_currency:[{currency:"EUR",calls_total:100,calls_connected:75,calls_abandoned:25,billable_seconds:12000,generated_revenue_ttc:200},{currency:"USD",calls_total:20,calls_connected:10,calls_abandoned:10,billable_seconds:600,generated_revenue_ttc:100}],metric_net_payout_by_currency:[{currency:"EUR",net_payout_ht:50},{currency:"USD",net_payout_ht:20}]};
 test("month report uses exact UTC period, distinct currency and complete metric ranges",()=>{
@@ -32,4 +32,23 @@ test("missing executive evidence remains unavailable and financial totals are no
  const x=await executiveWorkspace({},new Date("2026-11-30T19:00:00Z"));assert.equal(x.journal,null);assert.equal(x.operations,null);assert.equal(x.bank_balance,null);assert.equal(x.execution_evidence.accounting_last_success_at,null);
  const m=executiveMetrics({fresh:true,metrics:{ca:100,margin:20,mixedCurrency:true},currency:"EUR"},x);
  assert.equal(m.find(r=>r[0]==="ca")[2],"N/D");assert.equal(m.find(r=>r[0]==="cash")[2],"N/D");
+});
+
+test("scheduled job evidence is deduplicated and never changes the original outcome",async()=>{
+ const records=new Map();let calls=0;
+ const store={sql:{begin:async fn=>fn({unsafe:async(q,p)=>{
+  if(q.startsWith("SET LOCAL"))return [];
+  if(q.includes("pg_try_advisory"))return [{acquired:true}];
+  if(q.startsWith("SELECT id"))return records.has(p[0])?[{id:1}]:[];
+  if(q.startsWith("INSERT")){records.set(p[0],JSON.parse(p[1]));return [{id:1}];}
+  throw Error("unexpected query");
+ }})}};
+ const now=new Date("2026-11-30T19:00:00Z");
+ assert.equal(await recordExecutiveJob(store,"accounting","success",now),true);
+ assert.equal(await recordExecutiveJob(store,"accounting","success",now),true);
+ assert.equal(records.size,1);
+ assert.deepEqual(await trackedExecutiveJob(store,"portability",async()=>{calls++;return {ok:true,skipped:true};}),{ok:true,skipped:true});
+ assert.equal(calls,1);assert.ok([...records.values()].some(r=>r.job==="portability"&&r.status==="skipped"));
+ await assert.rejects(trackedExecutiveJob({}, "accounting",async()=>{throw Error("job failed");}),/job failed/);
+ assert.equal(await trackedExecutiveJob({},"accounting",async()=>42),42);
 });
