@@ -45,7 +45,8 @@ export function evaluateAudiotelUnitEconomics(input={}){
   "payment_cost_micros_per_min","fraud_loss_provision_micros_per_min"]){
   costs[k]=integer(input[k],"COST_"+k,0,MAX_MICROS);
  }
- const target=integer(input.target_margin_micros_per_min??70000,"TARGET",0,MAX_MICROS);
+ // The owner supplies a private decision threshold outside version control.
+ const target=input.target_margin_micros_per_min==null?null:integer(input.target_margin_micros_per_min,"TARGET",0,MAX_MICROS);
  const costsTotal=Object.values(costs).reduce((sum,x)=>sum+x,0);
  let platformRevenue=0,professionalDue=0;
  if(input.model==="separate_audiotel_commission"){
@@ -79,8 +80,7 @@ export function evaluateAudiotelUnitEconomics(input={}){
   professional_funds_micros_per_min:professionalDue,
   variable_cost_micros_per_min:costsTotal,
   audiotel_contribution_micros_per_min:margin,
-  meets_seven_cent_reference:margin>=70000,
-  meets_target_margin:margin>=target,
+  meets_target_margin:target===null?null:margin>=target,
   target_margin_micros_per_min:target,
   monthly_contribution_minor:minorFromMicros(contribution),
   monthly_arcep_reference_reserve_minor:regulatedMonthlyReserveMinor,
