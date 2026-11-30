@@ -19,6 +19,7 @@ function unique(x,parse){const seen=new Set();return rows(x).map(v=>{const r=par
 const result=(status,detail={})=>({status,...detail});
 const insuff=()=>result("insufficient_evidence");
 const scope={business_unit:"audiotel_platform",currency:"EUR"};
+function scoped(x,withCurrency=true){if(!obj(x))bad("SHAPE");if(own(x,"business_unit")&&x.business_unit!==scope.business_unit)bad("SCOPE");if(own(x,"currency")&&(!withCurrency||x.currency!==scope.currency))bad("SCOPE");return {...x,business_unit:scope.business_unit,...(withCurrency?{currency:scope.currency}:{})};}
 export const COMPETITIVE_AXES=Object.freeze(["profit","cash","disputes","retention","sales","offer","healing","network","fraud","recovery","connector","customer","support","regulatory","competition"]);
 // Scenario cash flows must be PGI-owned (not publisher funds), unreceived/unpaid
 // at cutoff and complete for each horizon. Uncertain incoming flows never fund stress case.
@@ -104,15 +105,15 @@ export async function reviewCompetitiveProgram(input,reviewExisting){
   if(!own(input.sections,axis)){sections[axis]=result("not_supplied");continue;}
   const p=input.sections[axis];let r;
   switch(axis){
-   case "profit":{const a=rows(p,30);const reviewed=[];const seen=new Set();for(const v of a){if(!obj(v))bad("SHAPE");const id=ref(v.carrier_reference)+":"+String(v.period);if(seen.has(id))bad("DUPLICATE_REFERENCE");seen.add(id);reviewed.push(await reviewExisting("margin",{...v,...scope}));}r=result(!reviewed.length?"insufficient_evidence":reviewed.some(v=>v.alerts.length)?"margin_review":"documentary_review",{reviews:reviewed});break;}
+   case "profit":{const a=rows(p,30);const reviewed=[];const seen=new Set();for(const v of a){if(!obj(v))bad("SHAPE");const id=ref(v.carrier_reference)+":"+String(v.period);if(seen.has(id))bad("DUPLICATE_REFERENCE");seen.add(id);reviewed.push(await reviewExisting("margin",scoped(v)));}r=result(!reviewed.length?"insufficient_evidence":reviewed.some(v=>v.alerts.length)?"margin_review":"documentary_review",{reviews:reviewed});break;}
    case "cash":r=cash(p,asOf);break;
-   case "disputes":r=result("documentary_review",{review:await reviewExisting("recovery_case",{...p,...scope})});break;
-   case "retention":r=result("documentary_review",{review:await reviewExisting("customer_economics",{...p,...scope})});break;
+   case "disputes":r=result("documentary_review",{review:await reviewExisting("recovery_case",scoped(p))});break;
+   case "retention":r=result("documentary_review",{review:await reviewExisting("customer_economics",scoped(p))});break;
    case "sales":r=offers(p,true);break;
    case "offer":r=offers(p);break;
    case "healing":r=healing(p);break;
    case "network":r=network(p);break;
-   case "fraud":r=result("documentary_review",{review:await reviewExisting("risk_trend",{...p,business_unit:scope.business_unit})});break;
+   case "fraud":r=result("documentary_review",{review:await reviewExisting("risk_trend",scoped(p,false))});break;
    case "recovery":r=recovery(p,asOf);break;
    case "connector":r=result("documentary_review",{review:await reviewExisting("carrier_profile",p)});break;
    case "customer":r=customer(p);break;
