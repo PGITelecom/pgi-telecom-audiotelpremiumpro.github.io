@@ -66,6 +66,7 @@ const files=[
   "assets/client-professional-model.js",
   "assets/client-professional-workspace.js",
   "assets/executive-workspace.js",
+  "assets/executive-engine-view.js",
   "assets/professional-workspaces.css",
   "assets/client-portability.js",
   "assets/client-portability-base.js",
