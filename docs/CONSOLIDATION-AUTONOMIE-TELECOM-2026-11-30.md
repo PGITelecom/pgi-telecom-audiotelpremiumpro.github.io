@@ -27,7 +27,7 @@ d'ouverture réseau, de déploiement ou de modification d'une tâche planifiée.
 
 - Comparaison de devis : tarifs de cycle de vie des numéros explicitement
   nuls, pas de frais d'activation/désactivation inconnus considérés gratuits,
-  pas d'exclusivité ou de minimum imposé. Les frais communs de mise en place
+  pas d'exclusivité ou de minimum imposé ; le comparateur historique exclut également les minima globaux de son classement préférentiel tout en affichant leur coût hypothétique. Les frais communs de mise en place
   éventuels restent distincts et inclus au coût complet pour décision.
 - Échéance de routage 2028 à la date civile Europe/Paris ; une preuve expirée
   n'est pas considérée documentée comme valide.
@@ -40,7 +40,7 @@ d'ouverture réseau, de déploiement ou de modification d'une tâche planifiée.
   cohérente ne constitue pas une preuve indépendante ni une autorisation.
   Le MGIT réel relève d'une recette avec l'opérateur, pas d'un simple IVR.
 - Tous les nouveaux contrôles sont internes, bornés et sans effet financier
-  ou réseau. Les seuils commerciaux confidentiels ne sont pas ajoutés au dépôt.
+  ou réseau. Le seuil de décision historique codé en dur dans un module repris a été retiré de la version courante. L'objectif de marge est optionnel, fourni hors dépôt ; son absence donne un résultat indéterminé, jamais une conformité présumée. L'historique Git antérieur n'est pas réécrit.
 
 ## Traçabilité des dix fonctions
 
