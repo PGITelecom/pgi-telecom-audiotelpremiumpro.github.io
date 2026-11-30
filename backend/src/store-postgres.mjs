@@ -2193,7 +2193,7 @@ export class PostgresStore{
     const take=clampInt(limit,100,1,500);
     return this.sql.unsafe(
       "INSERT INTO work_queue(queue_name,tenant_id,dedupe_key,priority,payload,available_at,max_attempts)"+
-      " SELECT 'portability',p.tenant_id,'portability:'||p.id||CASE WHEN p.status='cancelled' THEN ':cancel' ELSE ':auto' END,20,"+
+      " SELECT 'portability',p.tenant_id,'portability:'||p.id||CASE WHEN p.status='cancelled' THEN ':cancel' ELSE ':auto' END,CASE WHEN p.status<>'cancelled' AND p.metadata->'priority_service'->>'status'='paid' AND p.metadata->'priority_service'->>'amount_minor'='990' AND p.metadata->'priority_service'->>'currency'='EUR' THEN 5 ELSE 20 END,"+
       " jsonb_build_object('request_id',p.id,'action',CASE WHEN p.status='cancelled' THEN 'cancel' ELSE 'auto' END),now(),20"+
       " FROM tenant_portability_requests p"+
       " WHERE ("+
@@ -2201,7 +2201,7 @@ export class PostgresStore{
       "   OR (p.status='cancelled' AND p.operator_portability_reference IS NOT NULL AND p.automation_state IN ('cancelling','action_required','failed'))"+
       " )"+
       " AND p.automation_next_at<=now()"+
-      " ORDER BY p.automation_next_at ASC,p.id ASC LIMIT $1"+
+      " ORDER BY CASE WHEN p.status<>'cancelled' AND p.metadata->'priority_service'->>'status'='paid' AND p.metadata->'priority_service'->>'amount_minor'='990' AND p.metadata->'priority_service'->>'currency'='EUR' THEN 5 ELSE 20 END,p.automation_next_at ASC,p.id ASC LIMIT $1"+
       " ON CONFLICT(queue_name,dedupe_key) WHERE dedupe_key IS NOT NULL AND completed_at IS NULL AND failed_at IS NULL"+
       " DO UPDATE SET available_at=LEAST(work_queue.available_at,EXCLUDED.available_at)"+
       " RETURNING id,tenant_id,dedupe_key,available_at",
