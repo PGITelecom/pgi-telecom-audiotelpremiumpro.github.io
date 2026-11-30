@@ -32,6 +32,7 @@ test("automatic portability sends RIO only to operator and never persists it in 
     sql:{unsafe:async(sql,params=[])=>{
       calls.push({sql,params});
       if(sql.startsWith("SELECT p.*,t.status AS tenant_status"))return [task];
+      if(sql.includes("RETURNING p.id"))return [{id:task.id}];
       return [];
     }},
     async completePortabilityRequest(){throw new Error("completion should not run for scheduled response");}
@@ -57,6 +58,8 @@ test("automatic portability sends RIO only to operator and never persists it in 
   );
 
   assert.equal(sent.url,"https://operator.example.test/portability");
+  assert.equal(sent.options.headers["Idempotency-Key"],"pgi-portability-42-3");
+  assert.ok(calls.some(x=>x.sql.includes("COALESCE(p.target_carrier_id,r.active_carrier_id)")&&x.sql.includes("cc.id=p.target_api_connection_id")));
   assert.equal(JSON.parse(sent.options.body).rio,rio);
   assert.equal(calls.some(x=>JSON.stringify(x.params).includes(rio)),false);
   assert.equal(calls.some(x=>x.sql.includes("portability_operator_events")&&JSON.stringify(x.params).includes("[redacted]")),true);
@@ -92,4 +95,36 @@ test("automatic portability fails closed when operator API is unavailable",async
   );
   assert.equal(fetched,false);
   assert.equal(calls.some(x=>x.sql.includes("automation_state=$2")&&x.params[1]==="action_required"&&x.params[3]==="PORTABILITY_OPERATOR_API_NOT_READY"),true);
+});
+
+test("ambiguous submitted request stays attached to its original carrier and never repeats POST",async()=>{
+ const task={id:88,status:"submitted",automation_state:"submitting",submission_attempt_recorded:true,
+   target_carrier_id:3,target_api_connection_id:9,operator_portability_reference:null,
+   ownership_status:"verified",tariff_verification_status:"verified",country_code:"FR",api_settings:{portability_submit_url:"https://operator.example.test/portability"}};
+ const calls=[];let fetched=0;
+ const store={sql:{unsafe:async(sql,params=[])=>{calls.push({sql,params});return sql.startsWith("SELECT p.*,t.status AS tenant_status")?[task]:[];}}};
+ await processPortabilityWork({payload:{request_id:88}},{store,config:{mode:"production"},fetchImpl:async()=>{fetched++;throw Error("unexpected");}});
+ assert.equal(fetched,0);
+ assert.ok(calls.some(x=>x.params[3]==="PORTABILITY_SUBMISSION_OUTCOME_UNKNOWN"));
+});
+test("atomic submit claim prevents two workers from both calling the operator",async()=>{
+ const task={id:89,tenant_id:2,status:"submitted",automation_state:"queued",
+  tenant_status:"active",market_id:1,market_status:"active",active_carrier_id:3,
+  api_connection_id:9,api_connection_state:"active",api_auth_mode:"none",adapter_key:"test",
+  carrier_contract_ready:true,kyc_ready:true,access_ready:true,payout_ready:true,
+  country_code:"FR",requested_e164:"+33890123456",rio_validation_status:"verified",
+  source_contract_liability_acknowledged:true,authorization_confirmed:true,number_owner_confirmed:true,
+  ownership_status:"verified",tariff_verification_status:"verified",
+  api_settings:{portability_submit_url:"https://operator.example.test/portability"}};
+ let acquired=false,fetched=0;const calls=[];
+ const store={sql:{unsafe:async(sql,params=[])=>{
+  calls.push({sql,params});
+  if(sql.startsWith("SELECT p.*,t.status AS tenant_status"))return [task];
+  if(sql.includes("RETURNING p.id")){if(acquired)return [];acquired=true;return [{id:89}];}
+  return [];
+ }}};
+ const options={store,config:{mode:"production"},fetchImpl:async()=>{fetched++;throw Error("network response lost");}};
+ await Promise.all([processPortabilityWork({payload:{request_id:89}},options),processPortabilityWork({payload:{request_id:89}},options)]);
+ assert.equal(fetched,1);
+ assert.ok(calls.some(x=>x.params[3]==="PORTABILITY_SUBMISSION_OUTCOME_UNKNOWN"));
 });
