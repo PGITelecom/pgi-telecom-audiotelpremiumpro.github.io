@@ -88,7 +88,7 @@ const external=Object.freeze({
  network:"measured_peak_capacity_and_comparable_telemetry",recovery:"authenticated_backup_and_restore_drill",
  regulatory:"official_source_collection",competition:"comparable_public_offer_collection"
 });
-export function coordinateAutonomousAxes({date,snapshot={},revenue,exceptions,wholesale,traffic}={}){
+export function coordinateAutonomousAxes({date,snapshot={},revenue,exceptions,wholesale,traffic,sourceReviews={}}={}){
  if(!validDate(date))throw Error("AUTONOMOUS_DATE");
  const rows=[],tasks=[];
  const put=(axis,status,reason,code=null,priority="high")=>{
@@ -122,7 +122,11 @@ export function coordinateAutonomousAxes({date,snapshot={},revenue,exceptions,wh
  else put("support","automatic_recorded_review","Support plateforme : priorisation automatique des tickets en retard.",support.actions.some(a=>a.startsWith("prioritize_"))?"support_priority_review":null,support.critical_open>0?"critical":"high");
  if(support.recorded_connected_ratio_bps===null)put("customer","waiting_evidence","Performance client : ratio plateforme non évaluable.","customer_evidence_missing");
  else put("customer","automatic_partial_review","Performance : ratio global plateforme disponible, données par client et résultats disjoints requis.");
- for(const [axis,reason] of Object.entries(external))put(axis,"waiting_external_evidence",reason,"qualified_source_required");
+ for(const [axis,reason] of Object.entries(external)){
+  const r=sourceReviews?.[axis];
+  if(r&&typeof r.reason==="string"&&r.reason.length<=500&&typeof r.signal==="boolean")put(axis,"automatic_partial_review",r.reason,r.signal?"source_review_required":"qualified_source_required");
+  else put(axis,"waiting_external_evidence",reason,"qualified_source_required");
+ }
  rows.sort((a,b)=>COMPETITIVE_AXES.indexOf(a.axis)-COMPETITIVE_AXES.indexOf(b.axis));
  const journal=rows.map(r=>({source:"auto_"+r.axis,status:r.status}));
  return {schema_version:"pgi-autonomous-axes/1",date,rows,journal,tasks,coverage:{total:COMPETITIVE_AXES.length,automatic_recorded_or_partial:rows.filter(r=>r.status.startsWith("automatic_")).length},external_evidence_verified:false,external_execution_authorized:false};
