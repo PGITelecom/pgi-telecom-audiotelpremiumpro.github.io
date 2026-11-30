@@ -15,7 +15,7 @@ export async function processOutboundPortabilityWork(item,{store,config,env=proc
   const actionType=String(lines[0].action_type||"");
   if(!OUTBOUND_ACTIONS.has(actionType))return;
   if(lines[0].action_status!=="queued")return;
-  if(lines.length>1&&!Number(lines[0].exit_line_id)){
+  if(lines.length>1&&!Number(lines[0].scoped_exit_line_id)){
     await markActionWaiting(store,lines[0],{code:"OUTBOUND_PORTABILITY_LINE_SCOPE_REQUIRED",line_count:lines.length});
     return;
   }
@@ -24,12 +24,44 @@ export async function processOutboundPortabilityWork(item,{store,config,env=proc
   for(const line of lines){
     const ready=readiness(line,config);
     if(!ready.ok){
-      await markActionWaiting(store,line.action_id,{code:ready.code,line_id:line.exit_line_id});
+      await markActionWaiting(store,line,{code:ready.code,line_id:line.exit_line_id});
       return;
     }
-    const result=await callCarrierForLine(line,{config,env,fetchImpl});
-    await persistSanitizedExchange(store,line,result);
-    const normalized=normalizeResult(line,result.body);
+    // Each outbound action owns its own reference. A previous RIO/port-out
+    // reference on the line is not evidence that this action was submitted.
+    const actionResult=obj(line.action_result);
+    const fence=obj(actionResult.operator_submission_fence);
+    const actionRef=text(actionResult.operator_action_reference);
+    const hadAttempt=Object.hasOwn(actionResult,"operator_submission_fence")||Object.hasOwn(actionResult,"last_operator_http_status");
+    const statusLine={...line,operator_reference:actionRef||null};
+    const canPoll=hadAttempt&&actionRef&&Boolean(statusEndpoint(statusLine,obj(line.api_settings)));
+    if(hadAttempt&&(!canPoll||String(fence.carrier_id)!==String(line.regulatory_assignor_carrier_id)||
+      String(fence.connection_id)!==String(line.api_connection_id)||String(fence.line_id)!==String(line.exit_line_id))){
+      await markActionWaiting(store,line,{code:"OUTBOUND_PORTABILITY_SUBMISSION_OUTCOME_UNKNOWN",line_id:line.exit_line_id});
+      return;
+    }
+    if(!hadAttempt){
+      const claim={operator_submission_fence:{carrier_id:String(line.regulatory_assignor_carrier_id),
+        connection_id:String(line.api_connection_id),line_id:String(line.exit_line_id),attempted_at:new Date().toISOString()}};
+      const acquired=await store.sql.unsafe(
+        "UPDATE tenant_relation_actions SET result=COALESCE(result,'{}'::jsonb)||$2::jsonb WHERE id=$1 AND status='queued'"+
+        " AND NOT (COALESCE(result,'{}'::jsonb) ? 'operator_submission_fence')"+
+        " AND NOT (COALESCE(result,'{}'::jsonb) ? 'last_operator_http_status') RETURNING id",
+        [line.action_id,JSON.stringify(claim)]);
+      if(acquired.length!==1)return;
+    }
+    let result,normalized;
+    try{
+      result=await callCarrierForLine(line,{config,env,fetchImpl,actionReference:canPoll?actionRef:null});
+      normalized=normalizeResult({...line,operator_reference:canPoll?actionRef:null},result.body);
+      await persistSanitizedExchange(store,line,result,normalized.provider_reference);
+    }catch(error){
+      if(!canPoll){
+        await markActionWaiting(store,line,{code:"OUTBOUND_PORTABILITY_SUBMISSION_OUTCOME_UNKNOWN",line_id:line.exit_line_id});
+        return;
+      }
+      throw error;
+    }
 
     if(normalized.pending){
       if(normalized.provider_reference){
@@ -62,7 +94,7 @@ export async function processOutboundPortabilityWork(item,{store,config,env=proc
 
 async function loadActionLines(store,publicId){
   return store.sql.unsafe(
-    "SELECT a.id AS action_id,a.public_id::text AS action_public_id,a.action_type,a.status AS action_status,a.exit_line_id,a.payload,"+
+    "SELECT a.id AS action_id,a.public_id::text AS action_public_id,a.action_type,a.status AS action_status,a.exit_line_id AS scoped_exit_line_id,a.payload,a.result AS action_result,"+
     " c.id AS case_id,c.public_id::text AS case_public_id,c.tenant_id,t.public_id::text AS tenant_public_id,"+
     " e.id AS exit_request_id,e.public_id::text AS exit_public_id,e.requested_effective_date,e.target_operator_name,e.status AS exit_status,"+
     " l.id AS exit_line_id,l.e164_snapshot,l.status AS line_status,l.operator_reference,l.rio_status,l.portability_eligibility_status,l.portability_service_level,l.recovery_option,"+
@@ -103,7 +135,7 @@ function readiness(line,config){
   return {ok:true};
 }
 
-async function callCarrierForLine(line,{config,env,fetchImpl}){
+async function callCarrierForLine(line,{config,env,fetchImpl,actionReference=null}){
   const settings=obj(line.api_settings);
   const endpoint=resolveEndpoint(line,settings);
   const url=new URL(endpoint);
@@ -121,8 +153,10 @@ async function callCarrierForLine(line,{config,env,fetchImpl}){
     if(!secret)throw coded("OUTBOUND_PORTABILITY_OPERATOR_SECRET_MISSING");
     headers[String(settings.auth_header_name||"X-API-Key")]=secret;
   }
-  const statusMode=Boolean(line.operator_reference&&statusEndpoint(line,settings));
-  const finalUrl=statusMode?new URL(statusEndpoint(line,settings)):url;
+  const statusLine={...line,operator_reference:actionReference};
+  const statusMode=Boolean(actionReference&&statusEndpoint(statusLine,settings));
+  if(actionReference&&!statusMode)throw coded("OUTBOUND_PORTABILITY_STATUS_ENDPOINT_MISSING");
+  const finalUrl=statusMode?new URL(statusEndpoint(statusLine,settings)):url;
   if(finalUrl.username||finalUrl.password||finalUrl.hash||!["http:","https:"].includes(finalUrl.protocol))throw coded("OUTBOUND_PORTABILITY_OPERATOR_ENDPOINT_INVALID");
   if(config?.mode==="production"&&finalUrl.protocol!=="https:")throw coded("OUTBOUND_PORTABILITY_OPERATOR_HTTPS_REQUIRED");
   const timeoutMs=clamp(Number(settings.portability_timeout_ms)||10000,2000,30000);
@@ -216,16 +250,16 @@ function normalizeResult(line,body){
   return {pending:true,state,provider_reference:providerReference};
 }
 
-async function persistSanitizedExchange(store,line,result){
+async function persistSanitizedExchange(store,line,result,actionReference){
   await store.sql.unsafe(
-    "UPDATE tenant_relation_actions SET result=result||$2::jsonb WHERE id=$1",
-    [line.action_id,JSON.stringify({last_operator_http_status:result.http_status,last_operator_payload:result.sanitized,last_operator_sync_at:new Date().toISOString()})]
+    "UPDATE tenant_relation_actions SET result=COALESCE(result,'{}'::jsonb)||$2::jsonb WHERE id=$1 AND status='queued'",
+    [line.action_id,JSON.stringify({last_operator_http_status:result.http_status,last_operator_payload:result.sanitized,last_operator_sync_at:new Date().toISOString(),operator_action_reference:actionReference||null})]
   );
 }
 
 async function markActionWaiting(store,line,details){
   await store.sql.unsafe(
-    "UPDATE tenant_relation_actions SET result=result||$2::jsonb WHERE id=$1 AND status='queued'",
+    "UPDATE tenant_relation_actions SET result=COALESCE(result,'{}'::jsonb)||$2::jsonb WHERE id=$1 AND status='queued'",
     [line.action_id,JSON.stringify({provider_confirmation_required:true,...sanitize(details),last_checked_at:new Date().toISOString()})]
   );
 }
