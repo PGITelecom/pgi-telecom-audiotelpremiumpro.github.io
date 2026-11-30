@@ -53,3 +53,20 @@ test("no caller PII, undocumented revenue or cross business unit injection",()=>
  t.freeswitch[0].caller_ani="+33612345678";
  assert.throws(()=>reconcileAudiotelCdrOffline(t),{code:"APP_CDR_UNEXPECTED_FREESWITCH_FIELD"});
 });
+
+test("empty sources never certify reconciliation or period coverage",()=>{
+ const t=base();t.freeswitch=[];t.operator=[];
+ const out=reconcileAudiotelCdrOffline(t);
+ assert.equal(out.matching_completed,false);
+ assert.equal(out.source_coverage,"no_records_supplied");
+ assert.equal(out.full_period_completeness_verified,false);
+});
+test("tolerated duration differences are not exact matches",()=>{
+ const t=base();t.operator[0].eligible_seconds=89;
+ const out=reconcileAudiotelCdrOffline(t);
+ assert.equal(out.exact_match_count,0);
+ assert.equal(out.within_tolerance_match_count,1);
+ assert.equal(out.total_matched_count,1);
+ assert.equal(out.matching_completed,true);
+ assert.equal(out.payments_authorized,false);
+});
