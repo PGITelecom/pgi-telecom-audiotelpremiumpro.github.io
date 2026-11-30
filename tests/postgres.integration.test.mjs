@@ -904,3 +904,15 @@ test("autonomous traffic query executes against real PostgreSQL and segmented fi
   });
  }finally{await store.close();}
 });
+
+
+test("customer operations snapshot and due portability scan execute on migrated PostgreSQL", {skip:!run}, async()=>{
+ const {collectCustomerOperations}=await import("../backend/src/customer-operations-cron.mjs");
+ const store=await PostgresStore.connect(config(),new EventBus());
+ try{
+  const snapshot=await collectCustomerOperations(store);
+  assert.ok(snapshot);assert.ok(Number.isInteger(snapshot.open_ports));assert.ok(Number.isInteger(snapshot.pending_kyc));assert.ok(snapshot.pending_kyc<=snapshot.pending_accounts);
+  const queued=await store.scanPortabilityAutomation(1);
+  assert.ok(Array.isArray(queued));assert.ok(queued.length<=1);
+ }finally{await store.close();}
+});
