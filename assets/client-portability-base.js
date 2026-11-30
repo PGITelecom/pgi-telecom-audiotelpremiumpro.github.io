@@ -7,6 +7,24 @@ const labels={submitted:"Demande reçue",awaiting_documents:"Justificatifs requi
 const label=v=>labels[String(v||"").toLowerCase()]||String(v||"Non disponible");
 const chip=v=>{const s=String(v||"").toLowerCase(),tone=s==="ported"?"ok":["submitted","awaiting_documents","eligibility_check","operator_pending","scheduled"].includes(s)?"warn":["rejected"].includes(s)?"bad":"neutral";return '<span class="cp-chip '+tone+'">'+esc(label(v))+"</span>";};
 
+// Customer-safe guidance: never expose arbitrary internal/provider errors,
+// and never present a requested date as an operator-confirmed commitment.
+export function portabilityNextStep(row={}){
+ const status=String(row.status||"").toLowerCase(),error=String(row.automation_last_error||"");
+ if(status==="ported")return "Portabilité terminée.";
+ if(status==="cancelled"||status==="rejected")return "Dossier clôturé.";
+ if(error==="PORTABILITY_SUBMISSION_OUTCOME_UNKNOWN"||error==="PORTABILITY_OPERATOR_REFERENCE_MISSING")return "Vérification auprès de l’opérateur nécessaire. Ne déposez pas une seconde demande.";
+ if(status==="awaiting_documents")return "Des justificatifs sont nécessaires. Consultez votre dossier ou contactez le support.";
+ if(error==="PORTABILITY_KYC_REQUIRED")return "À faire : terminer la vérification d’identité.";
+ if(error==="SVA_SUBSCRIPTION_REQUIRED")return "À faire : vérifier votre abonnement dans l’espace client.";
+ if(error==="PORTABILITY_RIO_VERIFICATION_REQUIRED"||error==="PORTABILITY_AUTHORIZATION_REQUIRED")return "À faire : vérifier les informations et autorisations de votre dossier.";
+ if(error==="PORTABILITY_PAYOUT_TERMS_REQUIRED")return "Conditions de reversement à valider avec PGI Telecom.";
+ if(status==="scheduled"&&row.scheduled_at)return "Date enregistrée par PGI ; sous réserve de la confirmation finale de l’opérateur.";
+ if(status==="operator_pending")return "Réponse de l’opérateur attendue. Aucune date garantie.";
+ if(row.automation_state==="action_required"||row.automation_state==="failed")return "Contrôle technique ou administratif nécessaire côté PGI.";
+ return "Dossier en cours de préparation ou de vérification.";
+}
+
 export function createController({getData,getDemo,reload,toast,countryCodes,locale}){
   let busy=false,countriesReady=false,bound=false;
   function populateCountries(){
@@ -29,7 +47,9 @@ export function createController({getData,getDemo,reload,toast,countryCodes,loca
     el.innerHTML=rows.length?rows.map(x=>{
       const status=String(x.status||"submitted").toLowerCase(),meta=[x.country_code||"",label(status)];
       if(x.desired_port_date)meta.push("Souhaitée : "+dateOnly(x.desired_port_date,locale));
-      if(x.scheduled_at)meta.push("Prévue : "+dt(x.scheduled_at,locale));
+      if(x.scheduled_at)meta.push("Date enregistrée : "+dt(x.scheduled_at,locale));
+      if(x.automation_last_sync_at)meta.push("Dernier contrôle : "+dt(x.automation_last_sync_at,locale));
+      meta.push(portabilityNextStep(x));
       if(x.service_rate_ttc_per_min!=null)meta.push("Tarif déclaré : "+money(x.service_rate_ttc_per_min,x.currency,locale)+"/min");
       if(x.tariff_verification_status==="verified")meta.push("Tarif vérifié");
       if(x.rio_validation_status==="verified")meta.push("RIO vérifié");
