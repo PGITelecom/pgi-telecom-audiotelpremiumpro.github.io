@@ -214,7 +214,6 @@ function releaseInitialTopLock(){
   document.documentElement.classList.remove("cp-initial-top-lock");
   scrollAppTop();
 }
-// Landing is requested once at session entry. Never fight a user's scroll.
 function prepareBusinessLiveLanding(){
   cancelInitialLanding();
   var cancelled=false,frame=0,cleanups=[];
@@ -246,8 +245,6 @@ function prepareBusinessLiveLanding(){
 }
 function showApp(){
   $("customer-auth").hidden=true;$("customer-app").hidden=false;clearClientHash();
-  // Release the initial lock before data loading, so a slow request cannot
-  // trap touch scrolling; late data must not snap the viewport back.
   var release=prepareBusinessLiveLanding();
   document.documentElement.classList.remove("cp-initial-top-lock");
   loadPortal().then(function(){
