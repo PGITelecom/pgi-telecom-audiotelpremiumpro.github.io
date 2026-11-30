@@ -130,15 +130,17 @@ async function loadMonth(x){
 async function saveGoal(goal){
  if(!prefsReady||busy||demo()||!permitted(data,"finance.read"))throw Error("PREFERENCE_UNAVAILABLE");
  const e=sessionEpoch;busy=true;
- try{const next=await preferenceRequest("PUT",{alerts:{...prefs.alerts,monthly_payout_goal:goal}});if(e!==sessionEpoch)throw Error("SESSION_CHANGED");prefs=normalize(next);render(data);}
+ try{const next=await preferenceRequest("PUT",{alerts:{monthly_payout_goal:goal}});if(e!==sessionEpoch)throw Error("SESSION_CHANGED");prefs=normalize(next);render(data);}
  finally{if(e===sessionEpoch)busy=false;}
 }
 function resetSession(){
  sessionEpoch++;sessionKey=null;data=null;monthData=null;monthExpected=null;monthKey="";monthFetchedAt=0;monthPending=false;loadedPrefs=false;prefsReady=false;busy=false;prefs=normalize(null);
  if(dialog?.open)dialog.close();clearProfessional();
+ const old=$("client-command-center");if(old)old.replaceChildren();const steps=$("ccx-steps");if(steps)steps.replaceChildren();
 }
 function acceptPortal(x){
  const key=demo()?"demo":identity(x);if(!key){resetSession();return;}
+ if(key===sessionKey&&data&&JSON.stringify(data.user?.permissions||[])!==JSON.stringify(x.user?.permissions||[]))resetSession();
  if(key!==sessionKey){resetSession();sessionKey=key;}
  render(x);loadPrefs();loadMonth(x);
 }
