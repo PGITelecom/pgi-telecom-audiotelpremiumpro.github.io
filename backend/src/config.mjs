@@ -44,7 +44,7 @@ export function loadConfig(env=process.env){
   const emailVerificationEnabled=booleanValue(env.PGI_EMAIL_VERIFICATION_ENABLED,false,"PGI_EMAIL_VERIFICATION_ENABLED");
   const transactionalEmailEnabled=booleanValue(env.PGI_TRANSACTIONAL_EMAIL_ENABLED,false,"PGI_TRANSACTIONAL_EMAIL_ENABLED");
   const dailyReportEnabled=booleanValue(env.PGI_DAILY_REPORT_ENABLED,false,"PGI_DAILY_REPORT_ENABLED");
-  const autonomyExternalReadsEnabled=booleanValue(env.PGI_AUTONOMY_EXTERNAL_READS_ENABLED,true,"PGI_AUTONOMY_EXTERNAL_READS_ENABLED");
+  const autonomyExternalReadsEnabled=booleanValue(env.PGI_AUTONOMY_EXTERNAL_READS_ENABLED,mode==="production","PGI_AUTONOMY_EXTERNAL_READS_ENABLED");
   const dailyReportRecipient=String(env.PGI_DAILY_REPORT_RECIPIENT||"").trim().toLowerCase();
   const resendApiKey=String(env.RESEND_API_KEY||env.PGI_RESEND_API_KEY||"").trim();
   const resendReceivingApiKey=String(env.PGI_RESEND_RECEIVING_API_KEY||"").trim();
