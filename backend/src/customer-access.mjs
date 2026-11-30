@@ -111,10 +111,11 @@ export function scopeCustomerPortalData(context,data={}){
   return out;
 }
 
-export function scopeCustomerAnnualProgressData(data={}){
+export function scopeCustomerAnnualProgressData(data={},context=null){
   const safeRow=row=>{
     const safe=stripInternalCommercialFields(row);
     const available=row?.net_available===true||String(row?.net_available)==="true";
+    if(context&&!hasCustomerPermission(context,"finance.read")){delete safe.generated_revenue_ttc;delete safe.estimated_client_net_ht;delete safe.net_available;return safe;}
     return {...safe,net_payout_available:available};
   };
   const {monthly,...rest}=data||{};
