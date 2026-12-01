@@ -209,17 +209,17 @@ function releaseInitialTopLock(){
 }
 function showApp(){
   $("customer-auth").hidden=true;$("customer-app").hidden=false;
-  document.documentElement.classList.remove("cp-initial-top-lock");
   if(cancelLanding)cancelLanding();
+  document.documentElement.classList.add("cp-initial-top-lock");
   var hash=location.hash,section=/^#client-[a-z0-9-]+$/.test(hash)?hash.slice(1):null;
   var cancelled=false,events=["pointerdown","touchstart","wheel","keydown"];
-  function cancel(){cancelled=true;events.forEach(t=>window.removeEventListener(t,cancel));if(cancelLanding===cancel)cancelLanding=null;}
+  function cancel(){cancelled=true;events.forEach(t=>window.removeEventListener(t,cancel));if(cancelLanding===cancel){cancelLanding=null;document.documentElement.classList.remove("cp-initial-top-lock");}}
   cancelLanding=cancel;events.forEach(t=>window.addEventListener(t,cancel,{passive:true,once:true}));
   // Live is physically first, so no delayed scroll is needed for normal entry.
   if(!section)scrollAppTop();
   loadPortal().then(function(){
-    if(!cancelled&&!$("customer-app").hidden&&section){
-      var target=$(section);if(target&&!target.hidden)target.scrollIntoView({behavior:"instant",block:"start"});else scrollAppTop();
+    if(!cancelled&&!$("customer-app").hidden){
+      var target=section&&$(section);if(target&&!target.hidden)target.scrollIntoView({behavior:"instant",block:"start"});else scrollAppTop();
     }
     cancel();
     var u=new URL(location.href);
