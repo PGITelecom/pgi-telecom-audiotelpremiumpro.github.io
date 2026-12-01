@@ -5,7 +5,9 @@ export function a(data={},demo=false){
   const hideCard=(id,hidden)=>{const el=byId(id),card=el?.closest("article");if(card)card.hidden=hidden};
   const hideNav=(href,hidden)=>{const el=document.querySelector('.cp-section-nav a[href="'+href+'"]');if(el)el.hidden=hidden};
   const finance=!can("finance.read"),routing=!can("routing.read"),incidents=!can("incidents.read");
-  hideId("client-finance",finance);hideNav("#client-finance",finance);hideCard("kpi-revenue",finance);hideCard("kpi-payout",finance);hideCard("revenue-chart",finance);hideCard("payout-bars",finance);
+  hideNav("#client-live-money",finance);hideId("client-finance",finance);hideNav("#client-finance",finance);hideCard("kpi-revenue",finance);hideCard("kpi-payout",finance);hideCard("revenue-chart",finance);hideCard("payout-bars",finance);
   hideId("client-routing",routing);hideNav("#client-routing",routing);hideCard("numbers-list",routing);hideCard("portability-open",routing);
   hideId("client-service-center",incidents);
+  document.querySelectorAll('[data-client-home]').forEach(el=>{el.dataset.clientAnchor=finance?"client-overview":"client-live-money";el.querySelector("small").textContent=finance?"Synthèse":"Live";});
+  document.querySelectorAll('[data-client-anchor="client-live-money"]:not([data-client-home])').forEach(el=>{el.hidden=finance;});
 }
