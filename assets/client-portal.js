@@ -197,64 +197,37 @@ async function loadPortal(){
   }
 }
 window.PGIReload=loadPortal;
-function clearClientHash(){
-  if(/^#client-/.test(String(location.hash||"")))history.replaceState(null,"",location.pathname+location.search);
-}
 function scrollAppTop(){
-  clearClientHash();
-  try{window.scrollTo({top:0,left:0,behavior:"auto"})}catch(_e){window.scrollTo(0,0)}
+  try{window.scrollTo({top:0,left:0,behavior:"instant"})}catch(_e){window.scrollTo(0,0)}
   document.documentElement.scrollTop=0;if(document.body)document.body.scrollTop=0;
 }
-var initialLandingCleanup=null;
-function cancelInitialLanding(){
-  if(initialLandingCleanup){initialLandingCleanup();initialLandingCleanup=null;}
-}
+var cancelLanding=null;
 function releaseInitialTopLock(){
-  cancelInitialLanding();
+  if(cancelLanding)cancelLanding();
   document.documentElement.classList.remove("cp-initial-top-lock");
   scrollAppTop();
 }
-function prepareBusinessLiveLanding(){
-  cancelInitialLanding();
-  var cancelled=false,frame=0,cleanups=[];
-  function cancel(){
-    cancelled=true;
-    if(frame)cancelAnimationFrame(frame);
-    cleanups.forEach(function(fn){fn()});cleanups=[];
-  }
-  initialLandingCleanup=cancel;
-  ["pointerdown","touchstart","wheel","keydown"].forEach(function(type){
-    window.addEventListener(type,cancel,{passive:true,once:true});
-    cleanups.push(function(){window.removeEventListener(type,cancel)});
-  });
-  return function release(){
-    document.documentElement.classList.remove("cp-initial-top-lock");
-    if(cancelled)return;
-    frame=requestAnimationFrame(function(){
-      frame=0;
-      if(cancelled||$("customer-app").hidden)return;
-      var target=$("client-live-money"),header=document.querySelector(".cp-header");
-      if(target){
-        var h=header?Math.ceil(header.getBoundingClientRect().height):0;
-        var y=Math.max(0,Math.round(target.getBoundingClientRect().top+window.scrollY-h-12));
-        if(Math.abs(window.scrollY-y)>2)window.scrollTo({top:y,left:0,behavior:"instant"});
-      }
-      cancelInitialLanding();
-    });
-  };
-}
 function showApp(){
-  $("customer-auth").hidden=true;$("customer-app").hidden=false;clearClientHash();
-  var release=prepareBusinessLiveLanding();
+  $("customer-auth").hidden=true;$("customer-app").hidden=false;
   document.documentElement.classList.remove("cp-initial-top-lock");
+  if(cancelLanding)cancelLanding();
+  var hash=location.hash,section=/^#client-[a-z0-9-]+$/.test(hash)?hash.slice(1):null;
+  var cancelled=false,events=["pointerdown","touchstart","wheel","keydown"];
+  function cancel(){cancelled=true;events.forEach(t=>window.removeEventListener(t,cancel));if(cancelLanding===cancel)cancelLanding=null;}
+  cancelLanding=cancel;events.forEach(t=>window.addEventListener(t,cancel,{passive:true,once:true}));
+  // Live is physically first, so no delayed scroll is needed for normal entry.
+  if(!section)scrollAppTop();
   loadPortal().then(function(){
-    release();
+    if(!cancelled&&!$("customer-app").hidden&&section){
+      var target=$(section);if(target&&!target.hidden)target.scrollIntoView({behavior:"instant",block:"start"});else scrollAppTop();
+    }
+    cancel();
     var u=new URL(location.href);
     if(u.searchParams.get("action")==="cancel-subscription"){
       u.searchParams.delete("action");history.replaceState(null,"",u.pathname+(u.search?"?"+u.searchParams.toString():"")+u.hash);
       ensureBilling().then(function(x){return x.open("manage");}).catch(function(){toast("Gestion de la résiliation momentanément indisponible.");});
     }
-  }).catch(function(e){cancelInitialLanding();toast("Chargement impossible : "+(e.code||e.message));});
+  }).catch(function(e){cancel();toast("Chargement impossible : "+(e.code||e.message));});
 }
 function hideAuthPanels(){
   ["login-panel","forgot-panel","reset-panel","register-panel","activation-panel"].forEach(function(id){var el=$(id);if(el)el.hidden=true;});
@@ -618,12 +591,5 @@ async function init(){
   if(openingState==="received"){showLogin();setAuthMessage("Votre demande d’ouverture a bien été enregistrée. Si vous ne recevez pas d’e-mail d’activation, contactez notre support en indiquant l’adresse e-mail utilisée pour la demande.",false);return;}
   try{var me=await window.PGICustomerApi.me();state.user=me.user;showApp();}catch(_e){showLogin();}
 }
-window.addEventListener("pageshow",function(){
-  var app=$("customer-app");
-  if(app&&!app.hidden){
-    setTimeout(function(){scrollToBusinessLive(0)},0);
-    if(isFirstPageNavigation())setTimeout(function(){scrollToBusinessLive(0)},1400);
-  }
-});
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init,{once:true});else init();
 })();
