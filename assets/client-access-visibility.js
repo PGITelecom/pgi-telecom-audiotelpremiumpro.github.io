@@ -8,5 +8,6 @@ export function a(data={},demo=false){
   hideNav("#client-live-money",finance);hideId("client-finance",finance);hideNav("#client-finance",finance);hideCard("kpi-revenue",finance);hideCard("kpi-payout",finance);hideCard("revenue-chart",finance);hideCard("payout-bars",finance);
   hideId("client-routing",routing);hideNav("#client-routing",routing);hideCard("numbers-list",routing);hideCard("portability-open",routing);
   hideId("client-service-center",incidents);
-  document.querySelectorAll('[data-client-anchor="client-live-money"]').forEach(el=>{el.hidden=finance;});
+  document.querySelectorAll('[data-client-home]').forEach(el=>{el.dataset.clientAnchor=finance?"client-overview":"client-live-money";el.querySelector("small").textContent=finance?"Synthèse":"Live";});
+  document.querySelectorAll('[data-client-anchor="client-live-money"]:not([data-client-home])').forEach(el=>{el.hidden=finance;});
 }
