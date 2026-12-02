@@ -35,7 +35,8 @@ function bar(value,max,color){
 // Signed vertical bars. A real negative value is drawn below zero, missing
 // values remain N/D with no bar, and a recorded zero is printed explicitly.
 export function renderVerticalChart({title,points,unit,period,source,format=numeric,color=C.blue}){
- const values=(Array.isArray(points)?points:[]).slice(0,31).map(x=>({label:String(x.label??"").slice(0,24),value:safeNum(x.value)}));
+ color=Object.values(C).includes(color)?color:C.blue;
+ const values=(Array.isArray(points)?points:[]).slice(0,31).map(x=>({label:String(x?.label??"").slice(0,24),value:safeNum(x?.value)}));
  const visible=values.filter(x=>x.value!==null);
  let html='<div style="margin:15px 0 19px"><h3 style="color:'+C.navy+';font-size:15px;line-height:1.3;margin:0 0 4px">'+esc(title)+'</h3>'+p(period+" | Unité : "+unit);
  if(!visible.length)return html+p("N/D : aucune donnée exploitable pour ce graphique.")+p("Source : "+source)+"</div>";
