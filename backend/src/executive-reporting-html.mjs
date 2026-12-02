@@ -87,7 +87,7 @@ function renderLine(line,i){
  let value=split>0&&split<120?'<strong>'+esc(line.slice(0,split))+' :</strong> '+esc(line.slice(split+3)):esc(line);
  return row(td(value,"padding:7px 8px;line-height:1.45;font-size:13px;overflow-wrap:anywhere;word-break:break-word;background:"+(i%2?"#FFFFFF":C.pale)+";border-bottom:1px solid "+C.border+";color:"+(alert?C.red:unknown?C.grey:C.navy)));
 }
-export function renderExecutiveReportHtml(text,{snapshot={},date="",kind="daily",customCharts=null,customMetrics=null}={}){
+export function renderExecutiveReportHtml(text,{snapshot={},date="",kind="daily",customCharts=null,customMetrics=null,inlineImages=[]}={}){
  const lines=String(text).split(/\r?\n/),title=lines.shift()||"Rapport interne";
  const sections=REPORT_SECTIONS.map(()=>[]);let section=0;
  for(const line of lines){
@@ -108,9 +108,11 @@ export function renderExecutiveReportHtml(text,{snapshot={},date="",kind="daily"
  ];
  const tiles=pairedTiles(Array.isArray(customMetrics)?customMetrics.slice(0,12).map(x=>tile(String(x.label??""),x.value,String(x.source??""),Object.values(C).includes(x.color)?x.color:C.navy)):defaultTiles);
  const charts=Array.isArray(customCharts)?customCharts.slice(0,24).filter(x=>Number.isInteger(x.section)&&x.section>=0&&x.section<11).map(x=>({...x,color:Object.values(C).includes(x.color)?x.color:C.blue,format:typeof x.format==="function"?x.format:numeric})):kind==="daily"?reportCharts(snapshot,date):[];
+ const images=Array.isArray(inlineImages)?inlineImages.filter(x=>["pgi-ca-history","pgi-call-mix"].includes(x?.id)&&[5,6].includes(x.section)):[];
+ const renderImage=x=>'<div style="margin:15px 0"><h3 style="font-size:15px;color:'+C.navy+'">'+esc(x.title)+'</h3>'+p(x.period)+'<img src="cid:'+x.id+'" width="600" alt="'+esc(x.title)+'" style="width:100%;max-width:600px;height:auto;display:block;border:0">'+p(x.legend)+p(x.values)+p("Source : "+x.source)+'</div>';
  const body=sections.map((rows,i)=>{
   const heading='<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"><tr><td bgcolor="'+sectionColors[i]+'" style="background:'+sectionColors[i]+';color:#FFFFFF;font-size:16px;font-weight:bold;line-height:1.35;padding:12px">'+esc(sectionHeading(i))+'</td></tr></table>';
-  return '<div style="margin:20px 0">'+heading+(i===0?tiles:"")+table((rows.length?rows:["N/D : aucune donnée vérifiée pour cette rubrique."]).map(renderLine).join(""))+charts.filter(x=>x.section===i).map(renderVerticalChart).join("")+'</div>';
+  return '<div style="margin:20px 0">'+heading+(i===0?tiles:"")+table((rows.length?rows:["N/D : aucune donnée vérifiée pour cette rubrique."]).map(renderLine).join(""))+charts.filter(x=>x.section===i).map(renderVerticalChart).join("")+images.filter(x=>x.section===i).map(renderImage).join("")+'</div>';
  }).join("");
  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+'</title></head><body style="margin:0;padding:0;background:#E9EEF4;color:'+C.navy+';font-family:Arial,Helvetica,sans-serif"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#E9EEF4"><tr><td align="center"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:680px;background:#FFFFFF"><tr><td bgcolor="'+C.navy+'" style="background:'+C.navy+';color:#FFFFFF;padding:24px 18px"><div style="font-size:12px;letter-spacing:1px;font-weight:bold">AUDIOTEL PREMIUM PRO | PGI TELECOM</div><h1 style="font-size:25px;line-height:1.25;margin:12px 0 8px">'+esc(title)+'</h1><div style="font-size:14px">Direction générale | '+(kind==="monthly"?"Rapport mensuel":"Bilan opérationnel de secours")+'</div></td></tr><tr><td style="padding:12px">'+body+'</td></tr><tr><td bgcolor="'+C.navy+'" style="background:'+C.navy+';color:#FFFFFF;padding:16px;text-align:center;font-size:12px">PGI Telecom | Audiotel Premium Pro<br>Rapport interne confidentiel. Sources et périmètres précisés. N/D ne signifie jamais zéro.</td></tr></table></td></tr></table></body></html>';
 }
