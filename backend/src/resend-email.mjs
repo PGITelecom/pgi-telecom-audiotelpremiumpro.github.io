@@ -1,3 +1,4 @@
+import {buildLocalReportImages} from "./executive-reporting-png.mjs";
 import {renderExecutiveReportHtml} from "./executive-reporting-html.mjs";
 import {createHash,createHmac,randomBytes,randomInt} from "node:crypto";
 
@@ -115,7 +116,7 @@ export async function sendTransactionalEmail(config,options={}){
 
 // Keep the public renderer entrypoint for existing consumers.
 export function buildDailyReportHtml(text,options={}){
-  return renderExecutiveReportHtml(text,{snapshot:options.reportSnapshot||{},date:options.reportDate||"",kind:"daily"});
+  return renderExecutiveReportHtml(text,{snapshot:options.reportSnapshot||{},date:options.reportDate||"",kind:"daily",inlineImages:options.reportImages||[]});
 }
 
 export async function sendDailyReportEmail(config,options={}){
@@ -130,8 +131,10 @@ export async function sendDailyReportEmail(config,options={}){
   const replyTo="support@"+domain;
   const eventId=String(options.idempotencyKey||"").trim().slice(0,180);
   if(!/^bilan-pgi-\d{4}-\d{2}-\d{2}$/.test(eventId))throw providerError("INVALID_DAILY_REPORT_KEY",400);
+  const visuals=buildLocalReportImages(options.reportSnapshot,options.reportDate);
   return sendDirectResend(config,{
-    from,to:[recipient],reply_to:replyTo,subject,text,html:buildDailyReportHtml(text,options),
+    from,to:[recipient],reply_to:replyTo,subject,text,html:buildDailyReportHtml(text,{...options,reportImages:visuals.images}),
+    ...(visuals.attachments.length?{attachments:visuals.attachments}:{}),
     headers:{"X-PGI-Event-ID":eventId,"X-PGI-Report":"daily"},
     tags:[{name:"category",value:"daily_report"},{name:"sender",value:"notifications"}]
   },eventId,"RESEND_DAILY_REPORT_FAILED");
