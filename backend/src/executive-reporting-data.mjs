@@ -43,7 +43,7 @@ export function normalizeReportingData(raw,date){
   compare("Dernier mois civil / même mois N-1",range(month(date,-1),month(date,0)),range(month(date,-13),month(date,-12)))
  ];
  const today=byDay.get(date)||{};
- return {date,source:REPORT_SOURCE,today:{sales:today.sales??null,vat:today.vat??null,charges:today.charges??null,products:today.products??null,third_party:today.third_party??null,incoming:bankToday?.incoming??null,outgoing:bankToday?.outgoing??null},series7:series(7),series30:series(30),months,comparisons,active_accounts:count(raw.active_accounts),active_subscriptions:count(raw.active_subscriptions),conversation_seconds:count(raw.conversation_seconds),ledger_days:ledger.length,bank_days:bank.length};
+ return {date,source:REPORT_SOURCE,today:{sales:today.sales??null,vat:today.vat??null,charges:today.charges??null,products:today.products??null,third_party:today.third_party??null,incoming:bankToday?.incoming??null,outgoing:bankToday?.outgoing??null},series7:series(7),series30:series(30),months,comparisons,active_accounts:count(raw.active_accounts),active_subscriptions:count(raw.active_subscriptions),conversation_seconds:count(raw.conversation_seconds),complaints_open:count(raw.complaints_open),complaints_resolved:count(raw.complaints_resolved),network_open:count(raw.network_open),network_resolved:count(raw.network_resolved),distribution_fee:integer(raw.distribution_fee),distribution_payout:integer(raw.distribution_payout),payout_marked_paid:integer(raw.payout_marked_paid),ledger_days:ledger.length,bank_days:bank.length};
 }
 export const REPORTING_SQL=[
  "WITH ledger AS (",
@@ -68,7 +68,17 @@ export const REPORTING_SQL=[
  " (SELECT count(*)::int FROM tenant_subscriptions s JOIN service_plans p ON p.id=s.service_plan_id JOIN tenants t ON t.id=s.tenant_id",
  " WHERE t.tenant_type<>'internal' AND p.plan_key='external-sva-access' AND s.status='active' AND s.current_period_end>now()) AS active_subscriptions,",
  " (SELECT sum(conversation_seconds)::text FROM calls WHERE started_at >= ($1::date::timestamp AT TIME ZONE 'Europe/Paris')",
- " AND started_at < (($1::date+1)::timestamp AT TIME ZONE 'Europe/Paris') AND call_status='connected') AS conversation_seconds"
+ " AND started_at < (($1::date+1)::timestamp AT TIME ZONE 'Europe/Paris') AND call_status='connected') AS conversation_seconds,",
+ " (SELECT count(*)::int FROM tenant_relation_cases c JOIN tenants t ON t.id=c.tenant_id",
+ " WHERE t.tenant_type<>'internal' AND c.case_kind IN ('billing_dispute','payout_dispute','service_complaint') AND c.status NOT IN ('resolved','closed','cancelled')) AS complaints_open,",
+ " (SELECT count(*)::int FROM tenant_relation_cases c JOIN tenants t ON t.id=c.tenant_id",
+ " WHERE t.tenant_type<>'internal' AND c.case_kind IN ('billing_dispute','payout_dispute','service_complaint') AND c.status IN ('resolved','closed')",
+ " AND COALESCE(c.resolved_at,c.closed_at)>=($1::date::timestamp AT TIME ZONE 'Europe/Paris') AND COALESCE(c.resolved_at,c.closed_at)<(($1::date+1)::timestamp AT TIME ZONE 'Europe/Paris')) AS complaints_resolved,",
+ " (SELECT count(*)::int FROM telecom_incidents WHERE state='open') AS network_open,",
+ " (SELECT count(*)::int FROM telecom_incidents WHERE state='resolved' AND resolved_at>=($1::date::timestamp AT TIME ZONE 'Europe/Paris') AND resolved_at<(($1::date+1)::timestamp AT TIME ZONE 'Europe/Paris')) AS network_resolved,",
+ " (SELECT round(sum(d.platform_fee_ht)*100)::text FROM tenant_revenue_distributions d JOIN tenants t ON t.id=d.tenant_id WHERE t.tenant_type<>'internal' AND d.currency='EUR' AND d.period_end=$1::date AND d.status IN ('reconciled','payable','paid')) AS distribution_fee,",
+ " (SELECT round(sum(d.net_payout_ht)*100)::text FROM tenant_revenue_distributions d JOIN tenants t ON t.id=d.tenant_id WHERE t.tenant_type<>'internal' AND d.currency='EUR' AND d.period_end=$1::date AND d.status IN ('reconciled','payable','paid')) AS distribution_payout,",
+ " (SELECT round(sum(d.net_payout_ht)*100)::text FROM tenant_revenue_distributions d JOIN tenants t ON t.id=d.tenant_id WHERE t.tenant_type<>'internal' AND d.currency='EUR' AND d.status='paid' AND d.paid_at>=($1::date::timestamp AT TIME ZONE 'Europe/Paris') AND d.paid_at<(($1::date+1)::timestamp AT TIME ZONE 'Europe/Paris')) AS payout_marked_paid"
 ].join(" ");
 export async function collectExecutiveReportingData(store,date){
  if(!validDate(date)||typeof store?.readSql?.begin!=="function")return null;
@@ -94,10 +104,13 @@ export function financialReportLines(r){
   "Crédits bancaires importés EUR : "+money(x.incoming)+" (pas nécessairement des encaissements clients TTC).",
   "Débits bancaires importés EUR : "+money(x.outgoing)+" (pas nécessairement des charges).",
   "Encaissements clients TTC : N/D ; trésorerie disponible : N/D.",
+  "Commissions HT enregistrées (distributions rapprochées, payables ou payées, fin de période ce jour) : "+money(r?.distribution_fee),
+  "Reversements HT enregistrés sur ces mêmes distributions : "+money(r?.distribution_payout),
+  "Reversements HT marqués payés ce jour : "+money(r?.payout_marked_paid)+" (pas une preuve bancaire).",
   "Reversements clients effectivement payés, commissions propres encaissées et fonds tiers : N/D sans rapprochement.",
   "Résultat net et marge nette : N/D ; objectif de 15 000 EUR nets mensuels : progression N/D.",
   "Source : "+REPORT_SOURCE+" ; banque : mouvements importés non ignorés. Données partielles, sans attestation d'exhaustivité. Absence d'écriture = N/D.",
-  ...(r?.comparisons||[]).map(c=>c.label+" : "+money(c.current)+" / "+money(c.previous)+" ; variation "+money(c.delta)+" ; "+(c.percent===null?"N/D":numeric(c.percent)+" %")+" (écritures enregistrées, non comparaison de CA certifié)."),
+  ...(r?.comparisons||[]).map(c=>c.label+" : "+money(c.current)+" / "+money(c.previous)+" ; variation "+money(c.delta)+" ; "+(c.percent===null?"N/D":(c.percent>0?"↑ ":c.percent<0?"↓ ":"→ ")+numeric(c.percent)+" %")+" (écritures enregistrées, non comparaison de CA certifié)."),
   ...(r?["Historique CA enregistré, 7 jours (jour courant provisoire) : "+r.series7.map(p=>p.label+" "+money(p.value)).join(" | "),
    "Historique CA enregistré, 30 jours (jour courant provisoire) : "+r.series30.map(p=>p.label+" "+money(p.value)).join(" | "),
    "Historique CA enregistré, 12 mois civils révolus : "+r.months.map(p=>p.label+" "+money(p.value)).join(" | ")]:["Historique du chiffre d'affaires : N/D."])
