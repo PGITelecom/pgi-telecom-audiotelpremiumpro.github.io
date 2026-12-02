@@ -208,3 +208,36 @@ test("Resend keeps original recipient, sender, report key and envelope, with new
   assert.match(request.body.text,/Objectif|objectif/);
  }finally{globalThis.fetch=old;}
 });
+
+
+import {localLinePng,localPiePng,buildLocalReportImages} from "../backend/src/executive-reporting-png.mjs";
+import {inflateSync} from "node:zlib";
+test("local PNGs are valid, bounded, and generated only from meaningful data",()=>{
+ assert.equal(localLinePng([{value:null},{value:1},{value:null}]),null);
+ assert.equal(localLinePng([{value:0},{value:0}]),null);
+ assert.equal(localPiePng(0,0),null);
+ assert.equal(localPiePng(5,3),null);
+ const line=localLinePng([{value:-120},{value:100},{value:null},{value:0}]),pie=localPiePng(2,3);
+ for(const png of [line,pie]){
+  assert.ok(Buffer.isBuffer(png));
+  assert.deepEqual([...png.subarray(0,8)],[137,80,78,71,13,10,26,10]);
+  assert.equal(png.readUInt32BE(16),600);
+  assert.equal(png.readUInt32BE(20),190);
+  assert.ok(png.length<200000);
+  const size=png.readUInt32BE(33);
+  assert.equal(png.subarray(37,41).toString(),"IDAT");
+  assert.equal(inflateSync(png.subarray(41,41+size)).length,(600*3+1)*190);
+ }
+ const snapshot={system:{calls_total:3,calls_connected:2},reporting:{series30:[{label:"01/12",value:1200},{label:"02/12",value:2000}]}};
+ const images=buildLocalReportImages(snapshot,"2026-12-02");
+ assert.equal(images.attachments.length,2);
+ for(const a of images.attachments){
+  assert.equal(a.content_type,"image/png");
+  assert.deepEqual([...Buffer.from(a.content,"base64").subarray(0,8)],[137,80,78,71,13,10,26,10]);
+ }
+ const html=renderExecutiveReportHtml("Bilan\n"+sectionHeading(5)+"\nAppels : 3",{snapshot,date:"2026-12-02",inlineImages:images.images});
+ assert.match(html,/src="cid:pgi-call-mix"/);
+ assert.match(html,/src="cid:pgi-ca-history"/);
+ assert.match(html,/Connectés : 2/);
+ assert.equal(buildLocalReportImages({system:{calls_total:0,calls_connected:0}}).attachments.length,0);
+});
