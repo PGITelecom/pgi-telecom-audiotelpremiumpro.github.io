@@ -1,3 +1,5 @@
+import {buildLocalReportImages} from "./executive-reporting-png.mjs";
+import {renderExecutiveReportHtml} from "./executive-reporting-html.mjs";
 import {createHash,createHmac,randomBytes,randomInt} from "node:crypto";
 
 const EMAIL_RE=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -112,36 +114,9 @@ export async function sendTransactionalEmail(config,options={}){
 
 
 
-export function buildDailyReportHtml(text){
-  const lines=String(text).split("\n");
-  const e=escapeHtml;
-  const colors=["#17365D","#18794E","#3976B8","#17365D","#6941A5","#B45309"];
-  const metrics=["Tickets ouverts","Tickets critiques ouverts","Clients créés","Appels connectés","Événements en attente dans l outbox","Routes sans opérateur de secours prêt"];
-  const value=label=>lines.find(x=>x.startsWith(label+" : "))?.slice(label.length+3);
-  const tiles=metrics.map(label=>{
-    const v=value(label); if(v===undefined)return "";
-    const c=v==="N/D"?"#667085":/retard|critiques|outbox|secours/.test(label)&&Number(v)>0?"#B45309":"#17365D";
-    return '<td style="width:50%;padding:8px;vertical-align:top"><div style="border:1px solid #DCE3EB;padding:12px;border-radius:8px"><div style="font-size:26px;font-weight:bold;color:'+c+'">'+e(v)+'</div><div style="font-size:13px;color:#475467">'+e(label.replace("l outbox","la file de traitement"))+'</div></div></td>';
-  });
-  const tileRows=[];for(let i=0;i<tiles.length;i+=2)tileRows.push("<tr>"+tiles.slice(i,i+2).join("")+"</tr>");
-  const axes=lines.find(x=>/^Autonomie des 15 axes \| \d+\/15 axes/.test(x))?.match(/\| (\d+)\/15/);
-  let chart="";
-  if(axes&&Number(axes[1])<=15){
-    const vals=[Number(axes[1]),15-Number(axes[1])];
-    chart='<h2 style="font-size:18px;color:#17365D">Couverture des observations automatiques</h2><table role="presentation" width="100%" style="text-align:center;table-layout:fixed"><tr>'+vals.map((v,i)=>'<td style="vertical-align:bottom;height:130px;padding:8px"><strong>'+v+'</strong><table role="presentation" width="50%" align="center"><tr><td height="'+Math.round(v/15*100)+'" style="background:'+(i?"#667085":"#3976B8")+';font-size:1px;line-height:1px">'+(v?"&nbsp;":"")+'</td></tr></table></td>').join("")+'</tr><tr><td>Axes observés</td><td>Axes restants</td></tr></table><p style="font-size:13px;color:#475467">Échelle commune : 0 à 15 axes. Observation interne, parfois partielle ; ne mesure pas une autonomie complète.</p>';
-  }
-  const sections=lines.slice(1).join("\n").split(/\n\s*\n/).filter(x=>x.trim());
-  const body=sections.map((section,i)=>{
-    const rows=section.split("\n").filter(Boolean);
-    const heading=rows.shift();
-    const c=colors[i%colors.length];
-    return '<div style="margin:24px 0;border-top:2px solid '+c+';padding-top:12px"><h2 style="font-size:18px;line-height:1.4;color:'+c+';margin:0 0 12px;overflow-wrap:anywhere">'+e(heading)+'</h2><table width="100%" style="border-collapse:collapse;table-layout:fixed">'+rows.map((line,j)=>{
-      const p=line.indexOf(" : ");const alert=/^\[HIGH\]/.test(line);
-      const content=p>0&&p<100&&!alert?'<strong>'+e(line.slice(0,p))+' :</strong> '+e(line.slice(p+3)):e(line);
-      return '<tr><td style="padding:9px 10px;background:'+(j%2?"#FFFFFF":"#F3F6FA")+';border-bottom:1px solid #E5EAF0;overflow-wrap:anywhere;word-break:break-word;'+(alert?"color:#92400E;font-weight:bold;":"")+'">'+content+'</td></tr>';
-    }).join("")+'</table></div>';
-  }).join("");
-  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;background:#E9EEF4;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#172B45"><div style="max-width:680px;margin:auto;background:#FFFFFF"><div style="background:#17365D;color:#FFFFFF;padding:24px"><div style="font-size:13px;letter-spacing:1px">AUDIOTEL PREMIUM PRO | PGI TELECOM</div><h1 style="font-size:24px;line-height:1.3;margin:12px 0">'+e(lines[0])+'</h1><div>Bilan interne d’exploitation</div></div><div style="padding:20px"><h2 style="font-size:18px;color:#17365D">Indicateurs essentiels</h2><table role="presentation" width="100%" style="table-layout:fixed">'+tileRows.join("")+'</table>'+chart+body+'</div><div style="background:#17365D;color:#FFFFFF;padding:20px;text-align:center">PGI Telecom | Audiotel Premium Pro<br>Rapport interne confidentiel</div></div></body></html>';
+// Keep the public renderer entrypoint for existing consumers.
+export function buildDailyReportHtml(text,options={}){
+  return renderExecutiveReportHtml(text,{snapshot:options.reportSnapshot||{},date:options.reportDate||"",kind:"daily",inlineImages:options.reportImages||[]});
 }
 
 export async function sendDailyReportEmail(config,options={}){
@@ -156,8 +131,10 @@ export async function sendDailyReportEmail(config,options={}){
   const replyTo="support@"+domain;
   const eventId=String(options.idempotencyKey||"").trim().slice(0,180);
   if(!/^bilan-pgi-\d{4}-\d{2}-\d{2}$/.test(eventId))throw providerError("INVALID_DAILY_REPORT_KEY",400);
+  const visuals=buildLocalReportImages(options.reportSnapshot,options.reportDate);
   return sendDirectResend(config,{
-    from,to:[recipient],reply_to:replyTo,subject,text,html:buildDailyReportHtml(text),
+    from,to:[recipient],reply_to:replyTo,subject,text,html:buildDailyReportHtml(text,{...options,reportImages:visuals.images}),
+    ...(visuals.attachments.length?{attachments:visuals.attachments}:{}),
     headers:{"X-PGI-Event-ID":eventId,"X-PGI-Report":"daily"},
     tags:[{name:"category",value:"daily_report"},{name:"sender",value:"notifications"}]
   },eventId,"RESEND_DAILY_REPORT_FAILED");
