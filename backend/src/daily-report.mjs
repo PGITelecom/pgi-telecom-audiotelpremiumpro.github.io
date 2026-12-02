@@ -224,5 +224,5 @@ export async function runDailyReportCron({store,config,now=new Date()}){
   const text=buildDailyReportText(schedule.date,reportSnapshot);
   const key="bilan-pgi-"+schedule.date;
   const result=await sendDailyReportEmail(config,{to:recipient,subject,text,idempotencyKey:key,reportSnapshot,reportDate:schedule.date});
-  return {ok:true,skipped:false,date:schedule.date,hour:schedule.hour,retry:schedule.retry,idempotency_key:key,message_id:result.message_id||null};
+  return {ok:!!result.message_id,skipped:false,date:schedule.date,hour:schedule.hour,retry:schedule.retry,idempotency_key:key,message_id:result.message_id||null,...(result.message_id?{}:{reason:"resend_acceptance_unconfirmed"})};
 }
