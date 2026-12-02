@@ -51,7 +51,7 @@ export function renderVerticalChart({title,points,unit,period,source,format=nume
   const labels=row(cells(x=>esc(x.label)));
   html+=table(numbers+above+below+labels);
  }
- return html+p("Légende : barres "+(color===C.green?"vertes":"colorées")+" = valeurs positives ; rouge sous zéro = valeurs négatives ; zéro = valeur enregistrée ; N/D = non disponible. Échelle commune : "+esc(format(max))+" en valeur absolue.")+p("Source : "+source)+"</div>";
+ return html+p("Légende : barres "+(color===C.green?"vertes":"colorées")+" = valeurs positives ; rouge sous zéro = valeurs négatives ; zéro = valeur enregistrée ; N/D = non disponible. Échelle commune : "+format(max)+" en valeur absolue.")+p("Source : "+source)+"</div>";
 }
 function reportCharts(snapshot={},date=""){
  const s=snapshot.service||{},m=snapshot.mail||{},t=snapshot.system||{},r=snapshot.reporting||{},x=r.today||{};
@@ -61,7 +61,9 @@ function reportCharts(snapshot={},date=""){
  const add=(section,title,points,unit,period,source,format=numeric,color=C.blue)=>charts.push({section,title,points,unit,period,source,format,color});
  add(1,"Tickets et traitement", [point("Créés",s.created_today),point("Résolus",s.resolved_today)],"tickets",period,"Neon / tenant_service_incidents");
  add(2,"Dossiers ouverts, critiques et en retard", [point("Ouverts",s.open_now),point("Critiques",s.critical_open),point("Réponse retard",s.first_response_overdue),point("Résolution retard",s.resolution_overdue)],"tickets","Stock au moment de la génération (catégories non exclusives)","Neon / tenant_service_incidents",numeric,C.orange);
+ add(2,"Réclamations et litiges enregistrés",[point("Ouverts",r.complaints_open),point("Résolus",r.complaints_resolved)],"dossiers","Ouverts à la génération ; résolus ou fermés ce jour","Neon / tenant_relation_cases",numeric,C.orange);
  add(3,"Nouveaux comptes, comptes actifs et abonnements",[point("Créés",t.tenants_created),point("Actifs",r.active_accounts),point("Abonnements",r.active_subscriptions)],"comptes / abonnements","Créations du jour ; stocks à la génération","Neon / tenants et abonnements externes");
+ add(5,"Incidents réseau enregistrés",[point("Non résolus",r.network_open),point("Résolus",r.network_resolved)],"incidents","Ouverts à la génération ; résolus ce jour","Neon / telecom_incidents",numeric,C.orange);
  add(5,"Trafic téléphonique enregistré",[point("Appels",t.calls_total),point("Connectés",t.calls_connected)],"appels",period,"Neon / calls (ensemble des appels enregistrés)");
  add(5,"Durée de conversation enregistrée",[point("Minutes",r.conversation_seconds==null?null:r.conversation_seconds/60)],"minutes",period,"Neon / calls, appels connectés uniquement");
  add(5,"Envois transactionnels",[point("Créés",m.created),point("Livrés",m.delivered),point("Échecs",m.failed_or_bounced)],"e-mails",period,"Neon / transactional_email_deliveries");
@@ -70,9 +72,11 @@ function reportCharts(snapshot={},date=""){
  add(6,"Chiffre d'affaires HT enregistré | 30 jours",r.series30||[],"EUR HT","30 jours calendaires incluant le jour courant provisoire",REPORT_SOURCE,money,C.green);
  add(6,"Chiffre d'affaires HT enregistré | 12 mois",r.months||[],"EUR HT","12 mois civils révolus, montants comptabilisés disponibles",REPORT_SOURCE,money,C.green);
  add(6,"Crédits et débits bancaires importés",[point("Crédits",x.incoming),point("Débits",x.outgoing)],"EUR",period,"Neon / platform_bank_transactions, mouvements non ignorés",money,C.green);
+ add(6,"Commissions et reversements enregistrés",[point("Commission HT",r.distribution_fee),point("Reversement HT",r.distribution_payout),point("Marqué payé HT",r.payout_marked_paid)],"EUR HT","Distributions dont la période se termine ce jour ; paiement marqué ce jour, sans preuve bancaire","Neon / tenant_revenue_distributions",money,C.purple);
  const rev=snapshot.revenue_assurance;
  const toAmount=v=>typeof v==="string"&&/^-?\d+(?:\.\d{1,6})?$/.test(v)&&Number.isFinite(Number(v))&&Math.abs(Number(v))<=Number.MAX_SAFE_INTEGER?Number(v):null;
- add(6,"Contributions d'appels évaluables (pas le bénéfice net)",[point("Positives",toAmount(rev?.gross_positive_contribution_ht)),point("Négatives",rev?.gross_negative_contribution_ht==null?null:-toAmount(rev.gross_negative_contribution_ht)),point("Nettes",toAmount(rev?.net_contribution_ht))],"EUR HT",rev?.from_utc&&rev?.to_utc?rev.from_utc+" à "+rev.to_utc:"Fenêtre fixe de 24 h, fin à 20 h Paris","Neon / assurance des revenus",v=>money(v*100),C.green);
+ add(6,"Contributions d'appels évaluables (pas le bénéfice net)",[point("Positives",toAmount(rev?.gross_positive_contribution_ht)),point("Négatives",toAmount(rev?.gross_negative_contribution_ht)===null?null:-toAmount(rev.gross_negative_contribution_ht)),point("Nettes",toAmount(rev?.net_contribution_ht))],"EUR HT",rev?.from_utc&&rev?.to_utc?rev.from_utc+" à "+rev.to_utc:"Fenêtre fixe de 24 h, fin à 20 h Paris","Neon / assurance des revenus",v=>money(v*100),C.green);
+ add(6,"Résultat net et marge nette",[],"EUR net / %","Période du rapport","Grand livre et rapprochement bancaire incomplets");
  add(6,"Objectif net mensuel : 15 000 EUR",[],"EUR net","Mois courant","Résultat net personnel non vérifié");
  add(7,"Trafic web et conversions",[],"visites / conversions","Période du rapport","GA4 Data API et Search Console non disponibles dans ce bilan de secours");
  return charts;
@@ -82,7 +86,7 @@ function renderLine(line,i){
  let value=split>0&&split<120?'<strong>'+esc(line.slice(0,split))+' :</strong> '+esc(line.slice(split+3)):esc(line);
  return row(td(value,"padding:7px 8px;line-height:1.45;font-size:13px;overflow-wrap:anywhere;word-break:break-word;background:"+(i%2?"#FFFFFF":C.pale)+";border-bottom:1px solid "+C.border+";color:"+(alert?C.red:unknown?C.grey:C.navy)));
 }
-export function renderExecutiveReportHtml(text,{snapshot={},date="",kind="daily"}={}){
+export function renderExecutiveReportHtml(text,{snapshot={},date="",kind="daily",customCharts=null,customMetrics=null}={}){
  const lines=String(text).split(/\r?\n/),title=lines.shift()||"Rapport interne";
  const sections=REPORT_SECTIONS.map(()=>[]);let section=0;
  for(const line of lines){
@@ -91,7 +95,7 @@ export function renderExecutiveReportHtml(text,{snapshot={},date="",kind="daily"
   if(line.trim())sections[section].push(line);
  }
  const s=snapshot.service||{},t=snapshot.system||{},r=snapshot.reporting||{},m=snapshot.mail||{};
- const tiles=pairedTiles([
+ const defaultTiles=[
   tile("CA HT comptabilisé",money(r.today?.sales),"Grand livre EUR",C.green),
   tile("Résultat net mensuel",null,"Non établi",C.green),
   tile("Comptes créés",safeNum(t.tenants_created),"Neon | jour courant",C.blue),
@@ -100,8 +104,9 @@ export function renderExecutiveReportHtml(text,{snapshot={},date="",kind="daily"
   tile("Tickets critiques",safeNum(s.critical_open),"Neon | stock",s.critical_open>0?C.red:C.navy),
   tile("Appels connectés",safeNum(t.calls_connected),"Neon | jour courant",C.blue),
   tile("E-mails livrés",safeNum(m.delivered),"Neon | transactionnels",C.green)
- ]);
- const charts=kind==="daily"?reportCharts(snapshot,date):[];
+ ];
+ const tiles=pairedTiles(Array.isArray(customMetrics)?customMetrics.slice(0,12).map(x=>tile(String(x.label??""),x.value,String(x.source??""),Object.values(C).includes(x.color)?x.color:C.navy)):defaultTiles);
+ const charts=Array.isArray(customCharts)?customCharts.slice(0,24).filter(x=>Number.isInteger(x.section)&&x.section>=0&&x.section<11).map(x=>({...x,color:Object.values(C).includes(x.color)?x.color:C.blue,format:typeof x.format==="function"?x.format:numeric})):kind==="daily"?reportCharts(snapshot,date):[];
  const body=sections.map((rows,i)=>{
   const heading='<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"><tr><td bgcolor="'+sectionColors[i]+'" style="background:'+sectionColors[i]+';color:#FFFFFF;font-size:16px;font-weight:bold;line-height:1.35;padding:12px">'+esc(sectionHeading(i))+'</td></tr></table>';
   return '<div style="margin:20px 0">'+heading+(i===0?tiles:"")+table((rows.length?rows:["N/D : aucune donnée vérifiée pour cette rubrique."]).map(renderLine).join(""))+charts.filter(x=>x.section===i).map(renderVerticalChart).join("")+'</div>';
