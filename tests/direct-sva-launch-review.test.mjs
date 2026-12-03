@@ -79,3 +79,17 @@ test("management report includes optional liquidity and explicitly missing call 
  assert.ok(html.includes("Semaine"));
  assert.throws(()=>prepareDirectSvaManagementReview({...data,liquidity:{...data.liquidity,as_of:"2026-12-04"}}),/LIQUIDITY_DATE_MISMATCH/);
 });
+
+test("management review integrates private internal controls without authorizing launch",()=>{
+ const data=input([offer("A")],{internal_assurance:{business_unit:"direct_sva",as_of:"2026-12-03",policy:{max_evidence_age_days:30,warn_usage_bps:8000,critical_usage_bps:9500}}});
+ const report=prepareDirectSvaManagementReview(data);
+ assert.equal(report.internal_assurance.required_count,10);
+ assert.equal(report.internal_assurance.documented_count,0);
+ assert.equal(report.internal_assurance.external_message_authorized,false);
+ assert.equal(report.activation_authorized,false);
+ const html=renderDirectSvaLaunchReport(report);
+ assert.ok(html.includes("Contrôles internes et fournisseurs"));
+ assert.ok(html.includes("Quotas et budgets"));
+ assert.ok(html.includes("Aucune relance ni intervention externe automatique"));
+ assert.throws(()=>prepareDirectSvaManagementReview({...data,internal_assurance:{...data.internal_assurance,as_of:"2026-12-04"}}),/ASSURANCE_DATE_MISMATCH/);
+});
