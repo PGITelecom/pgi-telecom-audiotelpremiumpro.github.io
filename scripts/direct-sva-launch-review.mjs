@@ -1,11 +1,11 @@
 // Offline CLI: read a private JSON file and print a documentary report to stdout.
 import {readFileSync} from "node:fs";
-import {prepareDirectSvaLaunchReview} from "../backend/src/direct-sva-launch-review.mjs";
+import {prepareDirectSvaManagementReview} from "../backend/src/direct-sva-launch-review.mjs";
 try{
  if(process.argv.length!==3)throw new Error("Usage: node scripts/direct-sva-launch-review.mjs /private/path/input.json");
  const data=readFileSync(process.argv[2],"utf8");
  if(Buffer.byteLength(data)>2*1024*1024)throw new Error("INPUT_TOO_LARGE");
- const result=prepareDirectSvaLaunchReview(JSON.parse(data));
+ const result=prepareDirectSvaManagementReview(JSON.parse(data));
  process.stdout.write(JSON.stringify(result,null,2)+"\n");
 }catch(error){
  // Avoid emitting confidential financial inputs or internal file paths.
