@@ -41,6 +41,17 @@ const INTENT_LABELS=Object.freeze({
 function clean(value,max=255){
   return String(value==null?"":value).trim().slice(0,max);
 }
+// RFC 2606 / RFC 6761: reserved example and non-routable test domains.
+export function isSyntheticHubSpotEmail(value){
+  const domain=String(value??"").trim().toLowerCase().split("@").pop().replace(/\.$/,"");
+  return /(?:^|\.)(?:test|invalid|localhost|example)$/.test(domain)||/(?:^|\.)example\.(?:com|net|org)$/.test(domain);
+}
+function hubSpotTestTransportBlocked(options={}){
+  return (!options.fetchImpl||options.fetchImpl===globalThis.fetch)&&Boolean(process.env.NODE_TEST_CONTEXT||process.env.NODE_ENV==="test");
+}
+function hubSpotSyntheticBlocked(value,options={}){
+  return (!options.fetchImpl||options.fetchImpl===globalThis.fetch)&&isSyntheticHubSpotEmail(value);
+}
 function email(value){
   const normalized=clean(value,254).toLowerCase();
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized))throw problem("HUBSPOT_EMAIL_INVALID");
@@ -95,6 +106,7 @@ export function buildHubSpotLeadSubmission(input={},options={}){
 }
 
 export async function submitHubSpotLead(input={},options={}){
+  if(hubSpotTestTransportBlocked(options)||hubSpotSyntheticBlocked(input.email,options))return {ok:false,status:null,skipped:true,reason:"hubspot_test_isolation"};
   const fetchImpl=options.fetchImpl||globalThis.fetch;
   if(typeof fetchImpl!=="function")throw problem("HUBSPOT_FETCH_UNAVAILABLE");
   let payload=buildHubSpotLeadSubmission(input,options);
@@ -136,6 +148,7 @@ export async function submitHubSpotLead(input={},options={}){
 
 
 export async function ensureHubSpotCardPaymentSchema(options={}){
+  if(hubSpotTestTransportBlocked(options))return {enabled:false,ready:false,created:0,existing:0,errors:["hubspot_test_isolation"]};
   if(options.force!==true&&hubSpotCardPaymentSchemaPromise)return hubSpotCardPaymentSchemaPromise;
   const run=async()=>{
     const token=clean(options.token||process.env.PGI_HUBSPOT_PRIVATE_APP_TOKEN||process.env.HUBSPOT_PRIVATE_APP_TOKEN,800);
@@ -184,6 +197,7 @@ export async function ensureHubSpotCardPaymentSchema(options={}){
 }
 
 export async function syncHubSpotCardPaymentState(store,tenantId,input={},options={}){
+  if(hubSpotTestTransportBlocked(options))return {enabled:false,synced:false,skipped:true,reason:"hubspot_test_isolation"};
   const token=clean(options.token||process.env.PGI_HUBSPOT_PRIVATE_APP_TOKEN||process.env.HUBSPOT_PRIVATE_APP_TOKEN,800);
   if(!token)return {enabled:false,synced:false,skipped:true,reason:"hubspot_not_configured"};
   const numericTenantId=Number(tenantId);
@@ -198,6 +212,7 @@ export async function syncHubSpotCardPaymentState(store,tenantId,input={},option
   const owner=users.find(x=>x.role==="owner"&&x.membership_status==="active")||users.find(x=>x.role==="owner")||users[0]||null;
   const ownerEmail=clean(owner?.email,254);
   if(!ownerEmail)return {enabled:true,synced:false,skipped:true,reason:"tenant_owner_email_unavailable"};
+  if(hubSpotSyntheticBlocked(ownerEmail,options))return {enabled:false,synced:false,skipped:true,reason:"hubspot_test_isolation"};
   const fetchImpl=options.fetchImpl||globalThis.fetch;
   const schema=options.verifySchema===true
     ?await ensureHubSpotCardPaymentSchema({token,fetchImpl})
@@ -269,6 +284,7 @@ async function createCardPaymentCrmNote(contact,tenantPublicId,props,{token,fetc
 }
 
 export async function syncHubSpotCommercialLead(input={},options={}){
+  if(hubSpotTestTransportBlocked(options)||hubSpotSyntheticBlocked(input.email,options))return {enabled:false,synced:false,skipped:true,contactId:null,dealId:null,dealCreated:false,reason:"hubspot_test_isolation"};
   const token=clean(options.token||process.env.PGI_HUBSPOT_PRIVATE_APP_TOKEN||process.env.HUBSPOT_PRIVATE_APP_TOKEN,800);
   if(!token)return {enabled:false,synced:false,contactId:null,dealId:null,dealCreated:false};
   const fetchImpl=options.fetchImpl||globalThis.fetch;
@@ -321,6 +337,7 @@ export async function syncHubSpotCommercialLead(input={},options={}){
 
 
 export async function syncHubSpotSupportMessage(input={},options={}){
+  if(hubSpotTestTransportBlocked(options)||hubSpotSyntheticBlocked(input.email,options))return {enabled:false,synced:false,skipped:true,contactId:null,ticketId:null,contactCreated:false,reason:"hubspot_test_isolation"};
   const token=clean(options.token||process.env.PGI_HUBSPOT_PRIVATE_APP_TOKEN||process.env.HUBSPOT_PRIVATE_APP_TOKEN,800);
   if(!token)return {enabled:false,synced:false,contactId:null,ticketId:null,contactCreated:false};
   const fetchImpl=options.fetchImpl||globalThis.fetch;
@@ -337,6 +354,7 @@ export async function syncHubSpotSupportMessage(input={},options={}){
 
 
 export async function syncHubSpotCommercialTenant(store,tenantPublicId,commercialStatus,options={}){
+  if(hubSpotTestTransportBlocked(options))return {enabled:false,synced:false,skipped:true,reason:"hubspot_test_isolation"};
   if(!store||typeof store.tenantControlDetail!=="function")return {enabled:false,synced:false,skipped:true,reason:"tenant_lookup_unavailable"};
   const detail=await store.tenantControlDetail(String(tenantPublicId||"").trim());
   const users=Array.isArray(detail?.users)?detail.users:[];
@@ -363,6 +381,7 @@ export async function syncHubSpotCommercialTenant(store,tenantPublicId,commercia
 
 
 export async function syncHubSpotInboundEmail(store,tenantPublicId,inbound={},options={}){
+  if(hubSpotTestTransportBlocked(options))return {enabled:false,synced:false,skipped:true,reason:"hubspot_test_isolation"};
   const token=clean(options.token||process.env.PGI_HUBSPOT_PRIVATE_APP_TOKEN||process.env.HUBSPOT_PRIVATE_APP_TOKEN,800);
   if(!token)return {enabled:false,synced:false,skipped:true,reason:"hubspot_not_configured"};
   if(!store||typeof store.tenantControlDetail!=="function")return {enabled:true,synced:false,skipped:true,reason:"tenant_lookup_unavailable"};
@@ -371,6 +390,7 @@ export async function syncHubSpotInboundEmail(store,tenantPublicId,inbound={},op
   const ownerEmail=clean(owner?.email,254);let contactEmail=clean(inbound.sender_email,320);
   try{contactEmail=email(contactEmail||ownerEmail);}catch(_error){contactEmail=ownerEmail?email(ownerEmail):"";}
   if(!contactEmail)return {enabled:true,synced:false,skipped:true,reason:"hubspot_contact_email_unavailable"};
+  if(hubSpotSyntheticBlocked(contactEmail,options))return {enabled:false,synced:false,skipped:true,reason:"hubspot_test_isolation"};
   const {contact,created:contactCreated}=await ensureSupportContact(contactEmail,{token,fetchImpl});
   const dossierRef=clean(detail?.tenant?.dossier_ref,40),sender=clean(inbound.sender_email,320)||contactEmail,rawSubject=clean(inbound.subject,300)||"Sans objet",subject=supportSubjectFromInbound(rawSubject),body=clean(inbound.text,4000),routing=options.routing||{};
   const attachmentNames=(Array.isArray(inbound.attachments)?inbound.attachments:[]).map(x=>clean(x,180)).filter(Boolean).slice(0,20);
@@ -380,11 +400,13 @@ export async function syncHubSpotInboundEmail(store,tenantPublicId,inbound={},op
 }
 
 export async function syncHubSpotCustomerIncident(store,incidentPublicId,event={},options={}){
+  if(hubSpotTestTransportBlocked(options))return {enabled:false,synced:false,skipped:true,reason:"hubspot_test_isolation"};
   const token=clean(options.token||process.env.PGI_HUBSPOT_PRIVATE_APP_TOKEN||process.env.HUBSPOT_PRIVATE_APP_TOKEN,800);
   if(!token)return {enabled:false,synced:false,skipped:true,reason:"hubspot_not_configured"};
   if(!store||typeof store.serviceIncidentSupportContext!=="function")return {enabled:true,synced:false,skipped:true,reason:"support_context_unavailable"};
   const fetchImpl=options.fetchImpl||globalThis.fetch,context=await store.serviceIncidentSupportContext(incidentPublicId);
   if(!context?.customer_email)return {enabled:true,synced:false,skipped:true,reason:"customer_email_unavailable"};
+  if(hubSpotSyntheticBlocked(context.customer_email,options))return {enabled:false,synced:false,skipped:true,reason:"hubspot_test_isolation"};
   const {contact,created:contactCreated}=await ensureSupportContact(email(context.customer_email),{token,fetchImpl});
   const subject=clean("[Ticket "+String(context.public_id)+"] "+String(context.title||"Support"),180);
   const content=[event.authorType==="staff"?"Réponse Audiotel Premium Pro sur le ticket client.":"Message client depuis l’espace client.",context.dossier_ref?"Dossier commercial existant : "+context.dossier_ref:"","Ticket : "+context.public_id,"Catégorie : "+context.category,"Impact : "+context.severity,"",clean(event.message,5000)||clean(context.description,5000)].filter(Boolean).join("\n");
@@ -599,6 +621,7 @@ async function defaultDealContactAssociationType({token,fetchImpl}){
 }
 
 async function hubSpotPrivateRequest(path,{token,fetchImpl,method="GET",body=null,timeoutMs=3500}){
+  if(hubSpotTestTransportBlocked({fetchImpl}))throw problem("HUBSPOT_TEST_TRANSPORT_BLOCKED");
   let lastError=null;
   for(let attempt=1;attempt<=2;attempt++){
     const controller=new AbortController();
