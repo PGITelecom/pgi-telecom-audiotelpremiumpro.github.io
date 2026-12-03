@@ -46,11 +46,19 @@ export function isSyntheticHubSpotEmail(value){
   const domain=String(value??"").trim().toLowerCase().split("@").pop().replace(/\.$/,"");
   return /(?:^|\.)(?:test|invalid|localhost|example)$/.test(domain)||/(?:^|\.)example\.(?:com|net|org)$/.test(domain);
 }
+// Capture the original transport before test suites install provider stubs.
+const originalHubSpotFetch=globalThis.fetch;
+function hubSpotInTest(){
+  return Boolean(process.env.NODE_TEST_CONTEXT||process.env.NODE_ENV==="test");
+}
+function hubSpotMockTransport(options={}){
+  return hubSpotInTest()&&typeof (options.fetchImpl||globalThis.fetch)==="function"&&(options.fetchImpl||globalThis.fetch)!==originalHubSpotFetch;
+}
 function hubSpotTestTransportBlocked(options={}){
-  return (!options.fetchImpl||options.fetchImpl===globalThis.fetch)&&Boolean(process.env.NODE_TEST_CONTEXT||process.env.NODE_ENV==="test");
+  return !hubSpotMockTransport(options)&&(hubSpotInTest()||String(process.env.PGI_BACKEND_MODE||"").toLowerCase()==="simulator");
 }
 function hubSpotSyntheticBlocked(value,options={}){
-  return (!options.fetchImpl||options.fetchImpl===globalThis.fetch)&&isSyntheticHubSpotEmail(value);
+  return !hubSpotMockTransport(options)&&isSyntheticHubSpotEmail(value);
 }
 function email(value){
   const normalized=clean(value,254).toLowerCase();
