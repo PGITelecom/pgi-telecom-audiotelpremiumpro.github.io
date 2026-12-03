@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {buildHubSpotLeadSubmission,submitHubSpotLead,syncHubSpotCommercialLead,syncHubSpotCommercialTenant,syncHubSpotSupportMessage,HUBSPOT_LEAD_FORM} from "../backend/src/hubspot-crm.mjs";
+import {isSyntheticHubSpotEmail,buildHubSpotLeadSubmission,submitHubSpotLead,syncHubSpotCommercialLead,syncHubSpotCommercialTenant,syncHubSpotSupportMessage,HUBSPOT_LEAD_FORM} from "../backend/src/hubspot-crm.mjs";
 
 const sample={
   account_type:"business",
@@ -292,4 +292,26 @@ test("Vercel cold start does not enumerate HubSpot card-payment properties",()=>
   assert.match(crm,/options\.verifySchema===true/);
   assert.match(crm,/verified:false/);
   assert.match(crm,/\[400,404\]\.includes\(Number\(error\?\.status\)\)/);
+});
+
+test("live HubSpot transport is isolated from node tests and reserved addresses",async()=>{
+  for(const address of ["camille@example.test","isolation@example.test","test@sub.example.com","test@invalid.invalid","test@localhost"]){
+    assert.equal(isSyntheticHubSpotEmail(address),true);
+    const result=await submitHubSpotLead({...sample,email:address});
+    assert.equal(result.ok,false);
+    assert.equal(result.skipped,true);
+    assert.equal(result.status,null);
+  }
+  for(const address of ["client@audiotel-premium-pro.com","contact@notexample.com","client@example.fr"]){
+    assert.equal(isSyntheticHubSpotEmail(address),false);
+  }
+  const ordinary=await submitHubSpotLead({...sample,email:"customer@audiotel-premium-pro.com"});
+  assert.equal(ordinary.skipped,true);
+  const privateSync=await syncHubSpotCommercialLead(sample,{token:"pat-test-"+"x".repeat(40)});
+  assert.equal(privateSync.synced,false);
+  assert.equal(privateSync.skipped,true);
+  let calls=0;
+  const mocked=await submitHubSpotLead(sample,{fetchImpl:async()=>{calls++;return {ok:true,status:200,text:async()=>""};}});
+  assert.equal(mocked.ok,true);
+  assert.equal(calls,1);
 });
