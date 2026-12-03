@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {renderDirectSvaLaunchReport} from "../scripts/direct-sva-launch-dashboard.mjs";
-import {compareDirectSvaOffers,prepareDirectSvaLaunchReview} from "../backend/src/direct-sva-launch-review.mjs";
+import {compareDirectSvaOffers,prepareDirectSvaLaunchReview,prepareDirectSvaManagementReview} from "../backend/src/direct-sva-launch-review.mjs";
 import {DIRECT_SVA_OPERATOR_GATES} from "../backend/src/direct-sva-operator-readiness.mjs";
 
 const proof={verified:true,reference:"synthetic-document",document_sha256:"a".repeat(64),checked_on:"2026-11-01",valid_until:"2027-01-01"};
@@ -65,4 +65,17 @@ test("offline report escapes supplier labels and states commercial locks",()=>{
  assert.ok(!html.includes("<script>"));
  assert.ok(html.includes("Activation, affectation et reversements non autorisés"));
  assert.ok(html.includes("Content-Security-Policy"));
+});
+
+test("management report includes optional liquidity and explicitly missing call evidence",()=>{
+ const data=input([offer("A")],{liquidity:{business_unit:"direct_sva",currency:"EUR",as_of:"2026-12-03",balance_reference:"synthetic-balance",opening_own_cash_minor:10000,opening_third_party_cash_minor:0,minimum_own_reserve_minor:5000,stress_delay_days:14,stress_own_receipt_bps:8000,events:[]}});
+ const report=prepareDirectSvaManagementReview(data);
+ assert.deepEqual(report.operating_controls.missing,["cdr_review"]);
+ assert.equal(report.operating_controls.liquidity.base.weeks.length,13);
+ assert.equal(report.operating_controls.execution_authorized,false);
+ const html=renderDirectSvaLaunchReport(report);
+ assert.ok(html.includes("Trésorerie à 13 semaines"));
+ assert.ok(html.includes("Aucun relevé opérateur réel fourni"));
+ assert.ok(html.includes("Semaine"));
+ assert.throws(()=>prepareDirectSvaManagementReview({...data,liquidity:{...data.liquidity,as_of:"2026-12-04"}}),/LIQUIDITY_DATE_MISMATCH/);
 });
