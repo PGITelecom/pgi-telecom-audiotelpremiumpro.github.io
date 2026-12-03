@@ -12,7 +12,7 @@ const TENANT_DATA_TABLES=Object.freeze([
  "direct_sva_number_inventory","direct_sva_journal_entries","direct_sva_journal_lines"
 ]);
 function fail(code){const e=new Error(code);e.code=code;e.status=503;return e;}
-const count=x=>{const n=Number(x);if(!Number.isSafeInteger(n)||n<0)throw fail("DSVA_ACCESS_COUNT_INVALID");return n;};
+const count=x=>{if(x==null)return null;if(typeof x!=="number"&&!(typeof x==="string"&&/^\d+$/.test(x)))throw fail("DSVA_ACCESS_COUNT_INVALID");const n=Number(x);if(!Number.isSafeInteger(n)||n<0)throw fail("DSVA_ACCESS_COUNT_INVALID");return n;};
 export function evaluateDirectSvaAccessReadiness(input={}){
  const tables=input.tables||[];
  if(!Array.isArray(tables)||!tables.every(x=>typeof x==="string"))throw fail("DSVA_ACCESS_SCHEMA_INVALID");
@@ -26,16 +26,17 @@ export function evaluateDirectSvaAccessReadiness(input={}){
   find("client_contract_accepted = false");
  const protections=Array.isArray(input.rowPolicies)?input.rowPolicies:[];
  const unprotected=TENANT_DATA_TABLES.filter(name=>!protections.some(
-  row=>row.table_name===name&&row.rls_enabled===true&&row.rls_forced===true));
+  row=>row.table_name===name&&row.rls_enabled===true&&row.rls_forced===true&&Number.isSafeInteger(row.policy_count)&&row.policy_count>0));
  const nativeTenantRlsComplete=unprotected.length===0;
- const customerAccounts=count(input.customerAccounts||0),cases=count(input.cases||0);
- const activeNumbers=count(input.activeNumbers||0);
+ const customerAccounts=count(input.customerAccounts),cases=count(input.cases);
+ const activeNumbers=count(input.activeNumbers);
  const switchState=input.switches||{},operator=input.operator||{},web=input.website||{};
  const preparationLocks=String(operator.operator_mode)==="preparation"&&
   operator.number_activation_enabled===false&&operator.payouts_enabled===false&&
   switchState.commercial_operation_enabled===false&&
   web.public_content_authorized===false;
- const safe=missing.length===0&&schemaSafe&&preparationLocks&&
+ const countersObserved=[customerAccounts,cases,activeNumbers].every(x=>x!==null);
+ const safe=missing.length===0&&schemaSafe&&preparationLocks&&countersObserved&&
   activeNumbers===0&&customerAccounts===0&&cases===0;
  return Object.freeze({
   schema_version:"pgi-direct-sva-access-readiness/1",
@@ -44,6 +45,8 @@ export function evaluateDirectSvaAccessReadiness(input={}){
   protective_constraints_verified:schemaSafe,
   postgres_rls_defense_verified:nativeTenantRlsComplete,
   postgres_rls_unprotected_tables:unprotected,
+  postgres_rls_effective_tenant_isolation_verified:false,
+  diagnostic_counters_observed:countersObserved,
   prelaunch_locks_verified:preparationLocks,
   preparatory_customer_accounts:customerAccounts,
   preparatory_customer_cases:cases,
@@ -60,7 +63,8 @@ export function evaluateDirectSvaAccessReadiness(input={}){
   checks:Object.freeze([
    {key:"schema",label:"Tables Distribution séparées",status:missing.length?"missing":"observed"},
    {key:"constraints",label:"Cloisonnement contractuel et accès client",status:schemaSafe?"observed":"unverified"},
-   {key:"rls",label:"Isolation native des tables clients et financières (PostgreSQL RLS)",status:nativeTenantRlsComplete?"observed":"not_configured"},
+   {key:"rls",label:"RLS activée, forcée et politique présente sur les tables cibles (efficacité à vérifier)",status:nativeTenantRlsComplete?"observed":"not_configured"},
+   {key:"counters",label:"Comptages Distribution réellement observés",status:countersObserved?"observed":"unverified"},
    {key:"prelaunch",label:"Numéros, publication et paiements verrouillés",status:preparationLocks?"observed":"unsafe"},
    {key:"real_client",label:"Accès de clients autorisés",status:"not_tested"},
    {key:"financial",label:"Business Live alimenté par des sources réelles",status:"not_connected"},
@@ -84,7 +88,7 @@ export async function directSvaAccessReadiness(store){
    query("SELECT commercial_operation_enabled FROM direct_sva_admin_switches WHERE id=1"),
    query("SELECT operator_mode,number_activation_enabled,payouts_enabled FROM direct_sva_operator_controls WHERE id=1"),
    query("SELECT public_content_authorized FROM direct_sva_website_visibility WHERE id=1"),
-   query("SELECT c.relname AS table_name,c.relrowsecurity AS rls_enabled,c.relforcerowsecurity AS rls_forced FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname=ANY($1::text[])",[TENANT_DATA_TABLES])
+   query("SELECT c.relname AS table_name,c.relrowsecurity AS rls_enabled,c.relforcerowsecurity AS rls_forced,(SELECT count(*)::int FROM pg_policies p WHERE p.schemaname=n.nspname AND p.tablename=c.relname) AS policy_count FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relname=ANY($1::text[])",[TENANT_DATA_TABLES])
   ]);
   return evaluateDirectSvaAccessReadiness({
    tables:present,constraints,customerAccounts:accounts[0]?.total,cases:cases[0]?.total,
