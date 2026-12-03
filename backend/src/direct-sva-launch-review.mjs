@@ -1,5 +1,6 @@
 // Standalone documentary decision support. No network, database or production writes.
 import {evaluateDirectSvaOperatorPreparation} from "./direct-sva-operator-readiness.mjs";
+import {forecastDirectSvaLiquidity,compareDirectSvaCdrEvidence} from "./direct-sva-operating-controls.mjs";
 
 const METRICS=Object.freeze(["number_rights","collection_contract","national_reach","sip_cdr_acceptance","portability","payment_compliance","security_sla","settlement_reconciliation"]);
 const LIMIT=1000000000000;
@@ -55,4 +56,12 @@ export function prepareDirectSvaLaunchReview(input={}){
  const commercial=compareDirectSvaOffers(input);
  const reviewEligible=regulatory.eligible_for_independent_go_no_go_review&&commercial.review_candidates.length>0;
  return {regulatory,commercial,eligible_for_independent_review:reviewEligible,activation_authorized:false,production_configuration_changed:false,number_allocation_authorized:false,payout_authorized:false,automatic_provisioning_enabled:false};
+}
+
+export function prepareDirectSvaManagementReview(input={}){
+ const review=prepareDirectSvaLaunchReview(input);
+ if(input.liquidity!=null&&input.liquidity.as_of!==input.as_of)throw new TypeError("LIQUIDITY_DATE_MISMATCH");
+ const liquidity=input.liquidity==null?null:forecastDirectSvaLiquidity(input.liquidity);
+ const cdr=input.cdr_review==null?null:compareDirectSvaCdrEvidence(input.cdr_review);
+ return {...review,operating_controls:{liquidity,cdr_review:cdr,missing:[...(liquidity?[]:["liquidity"]),...(cdr?[]:["cdr_review"])],execution_authorized:false}};
 }
