@@ -87,7 +87,7 @@ test("RLS is only reported secure when every tenant-owned table enforces its pol
  const base=fixture();
  const guarded=["direct_sva_customer_accounts","direct_sva_customer_cases",
   "direct_sva_number_inventory","direct_sva_journal_entries","direct_sva_journal_lines"]
-  .map(table_name=>({table_name,rls_enabled:true,rls_forced:true}));
+  .map(table_name=>({table_name,rls_enabled:true,rls_forced:true,policy_count:1}));
  const result=evaluateDirectSvaAccessReadiness({...base,rowPolicies:guarded});
  assert.equal(result.postgres_rls_defense_verified,true);
  assert.deepEqual(result.postgres_rls_unprotected_tables,[]);
@@ -95,4 +95,15 @@ test("RLS is only reported secure when every tenant-owned table enforces its pol
  const missing=evaluateDirectSvaAccessReadiness({...base,rowPolicies:guarded.slice(1)});
  assert.equal(missing.postgres_rls_defense_verified,false);
  assert.ok(missing.postgres_rls_unprotected_tables.includes("direct_sva_customer_accounts"));
+});
+
+test("missing counters are unknown rather than zero and policy flags alone are not verified",()=>{
+ const r=evaluateDirectSvaAccessReadiness(fixture({customerAccounts:undefined,cases:null,activeNumbers:undefined}));
+ assert.equal(r.preparatory_customer_accounts,null);
+ assert.equal(r.diagnostic_counters_observed,false);
+ assert.equal(r.preparation_controls_safe,false);
+ const rowPolicies=["direct_sva_customer_accounts","direct_sva_customer_cases","direct_sva_number_inventory","direct_sva_journal_entries","direct_sva_journal_lines"].map(table_name=>({table_name,rls_enabled:true,rls_forced:true,policy_count:0}));
+ const x=evaluateDirectSvaAccessReadiness(fixture({rowPolicies}));
+ assert.equal(x.postgres_rls_defense_verified,false);
+ assert.equal(x.postgres_rls_effective_tenant_isolation_verified,false);
 });
