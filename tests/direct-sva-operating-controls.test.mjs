@@ -16,7 +16,7 @@ test("13-week liquidity keeps publisher funds separate and measures delayed rece
  assert.equal(r.payout_authorized,false);
 });
 test("liquidity checks intraday outflow before receipt and independent third-party shortfall",()=>{
- const r=forecastDirectSvaLiquidity(cash([ev("a","2026-12-03","in",10000),ev("b","2026-12-03","out",10000),ev("c","2026-12-03","out",120000,third)]));
+ const r=forecastDirectSvaLiquidity(cash([ev("own-in","2026-12-03","in",10000),ev("own-out","2026-12-03","out",10000),ev("third-out","2026-12-03","out",120000,third)]));
  assert.equal(r.base.additional_own_funding_minor,5000);
  assert.equal(r.base.third_party_shortfall_minor,20000);
  assert.equal(r.base.first_third_party_shortfall,"2026-12-03");
