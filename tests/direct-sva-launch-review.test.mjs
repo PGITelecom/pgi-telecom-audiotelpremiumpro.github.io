@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {renderDirectSvaLaunchReport} from "../scripts/direct-sva-launch-dashboard.mjs";
 import {compareDirectSvaOffers,prepareDirectSvaLaunchReview} from "../backend/src/direct-sva-launch-review.mjs";
 import {DIRECT_SVA_OPERATOR_GATES} from "../backend/src/direct-sva-operator-readiness.mjs";
 
@@ -55,4 +56,13 @@ test("readiness reuses existing regulatory gates and cannot activate any real op
  const ready=prepareDirectSvaLaunchReview(input([offer("A")],{operator_evidence}));
  assert.equal(ready.eligible_for_independent_review,true);
  for(const k of ["activation_authorized","production_configuration_changed","number_allocation_authorized","payout_authorized","automatic_provisioning_enabled"])assert.equal(ready[k],false);
+});
+
+test("offline report escapes supplier labels and states commercial locks",()=>{
+ const report=prepareDirectSvaLaunchReview(input([offer("<script>alert(1)</script>")]));
+ const html=renderDirectSvaLaunchReport(report);
+ assert.ok(html.includes("&lt;script&gt;alert(1)&lt;/script&gt;"));
+ assert.ok(!html.includes("<script>"));
+ assert.ok(html.includes("Activation, affectation et reversements non autorisés"));
+ assert.ok(html.includes("Content-Security-Policy"));
 });
