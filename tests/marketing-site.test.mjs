@@ -889,6 +889,10 @@ test("Google Favorites is integrated without claiming Google certification",()=>
   assert.match(buildStatic,/Ajoutez Audiotel Premium Pro à vos favoris sur Google/);
   assert.match(buildStatic,/fonctionnalités Google compatibles avec vos favoris/);
   assert.match(buildStatic,/Ajouter aux favoris Google/);
+  assert.match(buildStatic,/google-favorites-btn data-theme="dark"/);
+  assert.match(buildStatic,/data-google-favorites-fallback/);
+  assert.match(buildStatic,/google-favorites-logo\.svg/);
+  assert.match(css,/\.preferred-source-button-slot \.preferred-source-btn\{[^}]*background:#202124/);
   assert.doesNotMatch(buildStatic,/https:\/\/www\.google\.com\/preferences\/source\?q=/);
   assert.match(buildStatic,/Site officiel/);
   assert.match(buildStatic,/Tarifs clairs/);
