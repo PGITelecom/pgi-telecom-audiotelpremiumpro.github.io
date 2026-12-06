@@ -330,19 +330,21 @@ function compliance(){return '<div class="ds-grid"><section class="ds-panel"><h3
  ].map(s=>'<div><span class="ds-alert">À documenter : </span>'+esc(s)+'</div>').join("")+'</div></section>'+
  '<section class="ds-panel"><h3>Contrôle du cloisonnement</h3><div class="ds-list"><div>Activité courante : <strong>Audiotel Premium Pro</strong></div><div>Nouvelle activité : <strong>PGI Telecom Distribution</strong></div><div>Tables financières : <strong>direct_sva_*</strong></div><div>Écritures historiques Audiotel : <strong>inchangées</strong></div><div>Publication et activation : <strong class="ds-alert">Aucune</strong></div></div></section></div>';}
 function accessReadinessView(){
+ const localPanel='<section class="ds-panel" data-ds-local-management-report></section>';
+ const countOrUnknown=value=>Number.isSafeInteger(value)&&value>=0?integer(value):"N/D";
  const r=accessReadiness;
  const intro='<section class="ds-panel"><h3>Sécurité des accès et séparation client</h3>'+
  '<p class="ds-note">Contrôles techniques du futur espace PGI Telecom Distribution. Cette vue n’affiche aucun client, numéro personnel, mot de passe ou historique Audiotel. Une recette avec des clients réels n’est pas validée.</p></section>';
- if(!r)return intro+'<section class="ds-panel"><p class="ds-note">Diagnostic non consulté.</p><button type="button" class="ds-button" data-ds-access-refresh>Vérifier les protections</button></section>';
+ if(!r)return intro+'<section class="ds-panel"><p class="ds-note">Diagnostic non consulté.</p><button type="button" class="ds-button" data-ds-access-refresh>Vérifier les protections</button></section>'+localPanel;
  return intro+'<div class="ds-cards">'+
- kpi("Comptes Distribution préparés",integer(r.preparatory_customer_accounts),"En base isolée")+
- kpi("Dossiers Distribution",integer(r.preparatory_customer_cases),"Sans données Audiotel")+
- kpi("Numéros actifs Distribution",integer(r.inventory_active_numbers),"Aucun transfert réel")+
+ kpi("Comptes Distribution préparés",countOrUnknown(r.preparatory_customer_accounts),"En base isolée")+
+ kpi("Dossiers Distribution",countOrUnknown(r.preparatory_customer_cases),"Sans données Audiotel")+
+ kpi("Numéros actifs Distribution",countOrUnknown(r.inventory_active_numbers),"Aucun transfert réel")+
  kpi("Ouverture espace client",r.customer_portal_released?"Ouverte":"Bloquée","Recette réelle requise")+
  '</div><section class="ds-panel"><h3>Contrôles indépendants</h3><div class="ds-list">'+
  (r.checks||[]).map(x=>'<div><strong>'+esc(x.label)+'</strong> : <span class="'+(x.status==="observed"?"ds-ok":"ds-alert")+'">'+esc(x.status==="observed"?"Protection constatée":x.status==="not_tested"?"Essais clients à effectuer":x.status==="not_connected"?"Branchement réel manquant":"Contrôle non validé")+'</span></div>').join("")+
  '</div><p class="ds-note">La sécurité préparatoire ne remplace ni les essais multi-clients sur une infrastructure isolée ni la vérification externe des opérateurs et des paiements.</p>'+
- '<button type="button" class="ds-button" data-ds-access-refresh>Relancer le contrôle</button></section>';
+ '<button type="button" class="ds-button" data-ds-access-refresh>Relancer le contrôle</button></section>'+localPanel;
 }
 async function refreshAccessReadiness(){
  try{
@@ -365,6 +367,7 @@ function show(){
  (tab==="overview"?overview():tab==="numbers"?numbers():tab==="accounting"?journals():tab==="reconciliation"?reconciliation():tab==="financial_cycle"?financialCycleView():tab==="access"?accessReadinessView():tab==="client_preview"?'<section class="ds-panel"><div data-ds-private-client-preview></div></section>':tab==="integrations"?integrationView():tab==="automation"?automationView()+'<div data-ds-automation-lab-root></div>':tab==="complaints"?complaintView():tab==="transitions"?'<section class="ds-panel"><div data-ds-transitions-root></div></section>':compliance())+
  '</div>';
  attach();
+ if(tab==="access"){const root=host.querySelector("[data-ds-local-management-report]");if(root)import("./direct-sva-local-management-review.js").then(m=>{if(root.isConnected)m.mountLocalDirectSvaReport(root)}).catch(()=>{if(root.isConnected)root.textContent="Revue locale indisponible.";});}
  if(tab==="client_preview"){
   const root=host.querySelector("[data-ds-private-client-preview]");
   if(root)import("./direct-sva-client-preview.js").then(module=>{
