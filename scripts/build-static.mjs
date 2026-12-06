@@ -23,6 +23,8 @@ const files=[
   "site/footer-year.js",
   "site/site-search.js",
   "site/share.js",
+  "site/google-favorites.js",
+  "site/google-favorites-logo.svg",
   "site/payment-result.js",
   "site/form-ux.js",
   "site/contact-widget.js",
@@ -388,8 +390,8 @@ const preferredSourceSlugs=new Set([
 function injectPreferredSource(html,slug){
   const source=String(html||"");
   if(!preferredSourceSlugs.has(slug)||source.includes("preferred-source-section"))return source;
-  const section='<section class="preferred-source-section" aria-labelledby="preferred-source-title"><div class="wrap preferred-source-card"><div class="preferred-source-copy"><p class="eyebrow">FAVORIS SUR GOOGLE</p><h2 id="preferred-source-title">Ajoutez Audiotel Premium Pro à vos favoris sur Google.</h2><p>Retrouvez plus facilement nos guides Audiotel, nos informations tarifaires et nos conseils télécoms dans les fonctionnalités Google compatibles avec vos favoris.</p><div class="trust-line preferred-source-trust" aria-label="Repères de confiance"><span>Site officiel</span><span>Tarifs clairs</span><span>Portabilité accompagnée</span><span>Support client</span></div></div><a class="preferred-source-btn" href="https://www.google.com/preferences/favorites?q=audiotel-premium-pro.com" target="_blank" rel="noopener noreferrer">Ajouter aux favoris Google</a><p class="preferred-source-note">Le réglage s’effectue directement sur Google et peut être modifié à tout moment.</p></div></section>';
-  return source.replace("</main>",section+"</main>");
+  const section='<section class="preferred-source-section" aria-labelledby="preferred-source-title"><div class="wrap preferred-source-card"><div class="preferred-source-copy"><p class="eyebrow">FAVORIS SUR GOOGLE</p><h2 id="preferred-source-title">Ajoutez Audiotel Premium Pro à vos favoris sur Google.</h2><p>Retrouvez plus facilement nos guides Audiotel, nos informations tarifaires et nos conseils télécoms dans les fonctionnalités Google compatibles avec vos favoris.</p><div class="trust-line preferred-source-trust" aria-label="Repères de confiance"><span>Site officiel</span><span>Tarifs clairs</span><span>Portabilité accompagnée</span><span>Support client</span></div></div><div class="preferred-source-button-slot"><a class="preferred-source-btn" data-google-favorites-fallback href="https://www.google.com/preferences/favorites?q=audiotel-premium-pro.com" target="_blank" rel="noopener noreferrer" aria-label="Ajouter aux favoris Google"><img src="/site/google-favorites-logo.svg" alt="" aria-hidden="true" width="22" height="22">Ajouter aux favoris</a><div google-favorites-btn data-theme="dark" data-lang="fr" hidden></div></div><p class="preferred-source-note">Le réglage s’effectue directement sur Google et peut être modifié à tout moment. <span data-google-favorites-consent hidden>La version interactive facultative transmet à Google des informations sur cette page et son utilisation. <button class="preferred-source-interactive" type="button" data-google-favorites-enable>Activer la version interactive Google</button> <span data-google-favorites-status role="status"></span></span></p></div></section>';
+  return source.replace("</main>",section+"</main>").replace("</head>",'<script src="/site/google-favorites.js" defer></script>\n</head>');
 }
 
 const shareableSlugs=new Set([...preferredSourceSlugs,"parrainage-audiotel"]);

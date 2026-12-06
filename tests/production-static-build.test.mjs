@@ -124,7 +124,9 @@ test("production static build publishes marketing root and private cockpit",()=>
         "demande-ouverture":["/site/form-ux.js","/site/site.js","/site/hubspot-tracking.js","/site/contact-widget.js","/site/site-search.js","/site/footer-year.js","/site/share.js"],
         "retractation":["/site/hubspot-tracking.js","/assets/config.js","/assets/withdrawal.js","/site/contact-widget.js","/site/site-search.js","/site/footer-year.js","/site/share.js"]
       }[slug]||["/site/hubspot-tracking.js","/site/contact-widget.js","/site/site-search.js","/site/footer-year.js","/site/share.js"];
+      if(page.includes("google-favorites-btn"))allowedScripts.push("/site/google-favorites.js");
       for(const src of scripts)assert.ok(allowedScripts.includes(src),"unexpected public script on "+slug+": "+src);
+      assert.doesNotMatch(page,/<script[^>]+src="https:\/\/news\.google\.com/,"no Google Favorites SDK before explicit activation");
       assert.ok(scripts.includes("/site/contact-widget.js"),"contact widget missing on "+slug);
       assert.ok(
         /href="\/site\/public-marketing\.css\?v=[a-z0-9._-]+"/i.test(page)||
