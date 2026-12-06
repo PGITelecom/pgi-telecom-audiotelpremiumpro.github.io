@@ -883,12 +883,13 @@ test("all public pages receive a professional copyright footer with an automatic
 });
 
 
-test("Google Preferred Sources is integrated without claiming Google certification",()=>{
+test("Google Favorites is integrated without claiming Google certification",()=>{
   assert.match(buildStatic,/preferredSourceSlugs/);
-  assert.match(buildStatic,/https:\/\/www\.google\.com\/preferences\/source\?q=audiotel-premium-pro\.com/);
-  assert.match(buildStatic,/Ajoutez PGI Telecom à vos sources préférées sur Google/);
-  assert.match(buildStatic,/sources que vous souhaitez privilégier/);
-  assert.match(buildStatic,/Ajouter PGI Telecom sur Google/);
+  assert.match(buildStatic,/https:\/\/www\.google\.com\/preferences\/favorites\?q=audiotel-premium-pro\.com/);
+  assert.match(buildStatic,/Ajoutez Audiotel Premium Pro à vos favoris sur Google/);
+  assert.match(buildStatic,/fonctionnalités Google compatibles avec vos favoris/);
+  assert.match(buildStatic,/Ajouter aux favoris Google/);
+  assert.doesNotMatch(buildStatic,/https:\/\/www\.google\.com\/preferences\/source\?q=/);
   assert.match(buildStatic,/Site officiel/);
   assert.match(buildStatic,/Tarifs clairs/);
   assert.match(buildStatic,/Portabilité accompagnée/);
