@@ -49,3 +49,17 @@
  .main .pgi-direction-controls .secondary-btn{min-height:44px;white-space:normal;overflow-wrap:anywhere}
  .main .pgi-direction-voice .pgi-direction-controls button:first-child{width:100%}
 }
+
+/* Voice transport: large labels, recognizable controls, visible disabled states. */
+.main .pgi-direction-voice .pgi-direction-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+.main .pgi-direction-voice .pgi-direction-controls>.secondary-btn{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;width:100%;min-height:50px;padding:10px 7px;border:1px solid #cba474;border-radius:10px;color:#ffe9ce;background:#4b3626;font-size:14px!important;font-weight:750;line-height:1.2;white-space:normal;overflow-wrap:anywhere;box-shadow:0 2px 6px #0003;touch-action:manipulation}
+.main .pgi-direction-voice .pgi-direction-controls>.secondary-btn:nth-child(-n+2){grid-column:1/-1;padding:12px;min-height:52px;font-size:15px!important}
+.main .pgi-direction-voice .pgi-direction-controls>.secondary-btn:first-child{background:linear-gradient(180deg,#f0cc99,#d8aa6c);border-color:#f0cc99;color:#291c12}
+.main .pgi-direction-voice .pgi-direction-controls>.secondary-btn::before{content:"";width:13px;height:13px;background:currentColor;flex:none;clip-path:polygon(15% 0,95% 50%,15% 100%)}
+.main .pgi-direction-voice .pgi-direction-controls>.secondary-btn:nth-child(3)::before{clip-path:none;background:linear-gradient(90deg,currentColor 0 35%,transparent 35% 65%,currentColor 65% 100%)}
+.main .pgi-direction-voice .pgi-direction-controls>.secondary-btn:nth-child(5)::before{clip-path:none;border-radius:1px;width:11px;height:11px}
+.main .pgi-direction-voice .pgi-direction-controls>.secondary-btn:not(:disabled):hover{filter:brightness(1.12)}
+.main .pgi-direction-voice .pgi-direction-controls>.secondary-btn:disabled{opacity:1!important;background:#3b322b!important;color:#d9c6ae!important;border-color:#967d62!important;box-shadow:none;cursor:not-allowed}
+.main .pgi-direction-voice .pgi-direction-controls>.secondary-btn:focus-visible{outline:2px solid #f1d2a8;outline-offset:3px}
+.main .pgi-direction-voice-fallback>.secondary-btn{min-height:48px;color:#291c12;background:#e8bc83;border-color:#e8bc83;font-size:14px;font-weight:750;width:100%}
+@media(max-width:360px){.main .pgi-direction-voice .pgi-direction-controls>.secondary-btn:nth-child(n+3){flex-direction:column;gap:5px;font-size:13px!important}}
