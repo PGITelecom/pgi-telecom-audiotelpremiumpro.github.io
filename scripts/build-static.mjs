@@ -109,6 +109,8 @@ const files=[
   "assets/cockpit-pro.css",
   "assets/live-finance.js",
   "assets/live-finance.css",
+  "assets/business-live-header.js",
+  "assets/business-live-header.css",
   "assets/cockpit-touch.css",
   "assets/cockpit-growth-suite.js",
   "assets/cockpit-growth-suite.css",
@@ -220,7 +222,7 @@ const cockpitHtml=fs.readFileSync(path.join(root,"index.html"),"utf8")
   .replace(/((?:src|href)=")(assets\/[^"]+\.(?:js|css))(")/gi,(_all,prefix,url,suffix)=>prefix+"/"+url+"?v="+publicAssetVersion+suffix)
   .replace("</head>",'<link id="cockpit-touch-css" rel="stylesheet" href="/assets/cockpit-touch.css?v='+publicAssetVersion+'">\n</head>');
 fs.writeFileSync(cockpitPath,cockpitHtml);
-for(const file of ["assets/app.js","assets/cockpit-pro.js","assets/executive-workspace.js"]){
+for(const file of ["assets/app.js","assets/cockpit-pro.js","assets/executive-workspace.js","assets/live-finance.js"]){
   const target=path.join(dist,file);
   const bytes=fs.readFileSync(target,"utf8").replace(/(import\("\.\/[a-zA-Z0-9._-]+\.js)("\))/g,(_all,prefix,suffix)=>prefix+"?v="+publicAssetVersion+suffix);
   fs.writeFileSync(target,bytes);

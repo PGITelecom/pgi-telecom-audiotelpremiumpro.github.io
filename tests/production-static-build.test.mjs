@@ -212,7 +212,7 @@ test("mobile service worker preserves a network response despite Cache Storage f
  returned=null;listeners.fetch({request:{method:"GET",url:"https://site.test/api/v1/platform/executive-workspace",mode:"cors"},respondWith:p=>returned=p});assert.equal(returned,null);
 });
 
-test("Business Live and its growth suite belong to the overview, not the shared mobile header",async()=>{
+test("Business Live details and growth stay in overview; compact counter is beside the logo",async()=>{
  const {runInNewContext}=await import("node:vm");
  const src=fs.readFileSync("assets/live-finance.js","utf8");
  const code=src.slice(src.indexOf("function ui()"),src.indexOf("function v()"));
@@ -225,4 +225,5 @@ test("Business Live and its growth suite belong to the overview, not the shared 
  assert.match(growth,/live=\$\("live-jackpot-card"\)/);
  assert.match(growth,/live\.insertAdjacentElement\("afterend",s\)/);
  assert.doesNotMatch(code,/\.main \.topbar/);
+ const header=fs.readFileSync("assets/business-live-header.js","utf8"),css=fs.readFileSync("assets/business-live-header.css","utf8");assert.match(header,/id="business-live-header"[^>]+aria-controls="live-jackpot-card"/);assert.match(header,/BUSINESS LIVE<\/span><span class="blh-brand">AUDIOTEL PREMIUM PRO/);assert.match(header,/logo\.before\(row\);row\.append\(logo\)/);assert.match(css,/#live-jackpot-card\[hidden\]\{display:none!important\}/);assert.match(header,/value\.textContent=!d\?"N\/D":x\.mix\?"Multi-devises":m\(x\.total,x\.cur\)/);assert.match(header,/function toggleDetails\(\)/);assert.match(src,/import\("\.\/business-live-header\.js"\)/);
 });
