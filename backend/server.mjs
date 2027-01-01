@@ -101,6 +101,7 @@ export function createBackend(options={}){
   const authBuckets=new Map();
   const registrationBuckets=new Map();
   const sseClients=new Set();
+  let botIdCapabilityLogged=false;
 
   const server=http.createServer(async(req,res)=>{
     const requestId=randomUUID();
@@ -342,6 +343,13 @@ export function createBackend(options={}){
 
       // Optional, dedicated Vercel diagnostic. Fail closed without budget and key.
       if(method==="GET"&&pathname==="/api/v1/public/vercel-sva-diagnostic"){
+        if(config.mode==="production"&&!botIdCapabilityLogged){
+          botIdCapabilityLogged=true;
+          try{
+            const context=globalThis[Symbol.for("@vercel/request-context")]?.get?.();
+            process.stdout.write(JSON.stringify({level:"info",event:"vercel_botid_runtime_capability",context_ready:Boolean(context?.headers&&typeof context?.mutateResponseHeadersBeforeFlush==="function"),oidc_token_available:Boolean(context?.headers?.["x-vercel-oidc-token"]||process.env.VERCEL_OIDC_TOKEN)})+"\n");
+          }catch(_e){}
+        }
         return done(res,metrics,started,"public.vercel_sva_diagnostic_status",200,{enabled:diagnosticAvailable()});
       }
       if(method==="POST"&&pathname==="/api/v1/public/vercel-sva-diagnostic"){

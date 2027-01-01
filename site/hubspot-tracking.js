@@ -2,7 +2,7 @@
 "use strict";
 const PORTAL_ID="149417663",REGION="eu1",GTM_ID="GTM-5L6NW5JZ",MEASUREMENT_ID="G-SZY50J75N7";
 const GTM_MODE="standby";
-const KEY="pgi_tracking_consent_v1",VERSION="2026-09-27-analytics-v1",MAX_AGE=180*24*60*60*1000;
+const KEY="pgi_tracking_consent_v1",VERSION="2027-01-01-analytics-v2",MAX_AGE=180*24*60*60*1000;
 const HS_SCRIPT_ID="hs-script-loader",GTM_SCRIPT_ID="pgi-gtm-loader",GA_SCRIPT_ID="pgi-ga4-loader",LEAD_KEY="pgi_public_order_intent_v1";
 const PRIVATE_RE=/^\/(?:cockpit(?:\.html)?|admin(?:\.html)?)(?:\/|$)/i,CLIENT_RE=/^\/client(?:\.html)?(?:\/|$)/i,AMBASSADOR_RE=/^\/ambassadeur(?:\.html)?(?:\/|$)/i;
 const HS_COOKIES=["hubspotutk","__hstc","__hssc","__hssrc","messagesUtk"];
@@ -99,6 +99,7 @@ window.gtag("consent","default",{...denied,wait_for_update:500});
 function read(){
   try{
     const x=JSON.parse(localStorage.getItem(KEY)||"null"),age=x?Date.now()-Number(x.at||0):Infinity;
+    if(x?.version==="2026-09-27-analytics-v1"&&x.choice==="rejected"&&age>=0&&age<=MAX_AGE)return "rejected";
     if(!x||x.version!==VERSION||!["accepted","rejected"].includes(x.choice)||age<0||age>MAX_AGE){localStorage.removeItem(KEY);return null}
     return x.choice;
   }catch(_e){return null}
@@ -148,6 +149,27 @@ function loadGa4(){
     allow_ad_personalization_signals:false,
     ...(paymentReferrer()?{ignore_referrer:true}:{})
   });
+}
+// Free Vercel Speed Insights only; no Plus, no package or metered add-on.
+// Commercial public routes only, and renewed analytics consent is required.
+const SPEED_PUBLIC_PATHS=new Set(["/","/index.html","/site/","/site/index.html","/demande-ouverture/","/portabilite-numero-sva/","/changer-operateur-audiotel/","/comparateur-audiotel/","/solutions-audiotel/","/tarif-numero-sva/","/reversement-audiotel/","/numero-sva/","/audiotel-professionnels/","/audiotel-independants/"]);
+function speedAllowed(){return publicPage&&navigator.globalPrivacyControl!==true&&read()==="accepted"&&SPEED_PUBLIC_PATHS.has(path)&&location.hostname==="audiotel-premium-pro.com"}
+function speedBeforeSend(event){
+  if(!speedAllowed()||!event||event.type!=="vital")return null;
+  try{
+    const url=new URL(event.url,location.origin);
+    if(url.origin!==location.origin||!SPEED_PUBLIC_PATHS.has(url.pathname))return null;
+    // Never transmit query parameters or fragments (referral, marketing, form tokens).
+    return {...event,url:url.origin+url.pathname};
+  }catch(_e){return null}
+}
+function loadSpeedInsights(){
+  if(!speedAllowed()||document.getElementById("pgi-speed-insights"))return;
+  window.si=window.si||function(){(window.siq=window.siq||[]).push(arguments)};
+  window.si("beforeSend",speedBeforeSend);
+  const j=document.createElement("script");j.id="pgi-speed-insights";
+  j.async=true;j.src="/_vercel/speed-insights/script.js";
+  (document.head||document.documentElement).appendChild(j);
 }
 function loadGtm(){
   if(GTM_MODE!=="active"||privatePage||document.getElementById(GTM_SCRIPT_ID))return false;
@@ -291,7 +313,7 @@ function accept(){
   if(navigator.globalPrivacyControl===true){write("rejected");reject();return false}
   write("accepted");updateConsent(true);
   window._hsq=window._hsq||[];window._hsq.push(["doNotTrack",{track:true}]);
-  loadGa4();loadGtm();loadHubSpot();flush();try{portAbStart()}catch(_e){portAbStop()}return true;
+  loadGa4();loadGtm();loadHubSpot();flush();try{portAbStart()}catch(_e){portAbStop()}try{loadSpeedInsights()}catch(_e){}return true;
 }
 function contentIdForLink(link){
   const raw=String(link?.getAttribute("href")||"").trim();
@@ -442,7 +464,7 @@ function ensureStyle(){
 function banner(){
   let b=document.getElementById("pgi-tracking-consent");if(b)return b;
   ensureStyle();b=document.createElement("section");b.id="pgi-tracking-consent";b.hidden=true;b.setAttribute("role","dialog");b.setAttribute("aria-labelledby","pgi-consent-title");
-  b.innerHTML='<strong id="pgi-consent-title">Mesure d’audience facultative</strong><p>Avec votre accord, Google Analytics et HubSpot mesurent les visites et le parcours commercial pour améliorer Audiotel Premium Pro. Aucune donnée saisie dans les formulaires n’est envoyée à Google Analytics. Refuser n’empêche pas d’utiliser le site. <a href="/cookies-traceurs/">En savoir plus</a>.</p><div class="pgi-consent-actions"><button type="button" data-consent-reject>Refuser</button><button type="button" data-consent-accept>Accepter</button></div>';
+  b.innerHTML='<strong id="pgi-consent-title">Mesure d’audience facultative</strong><p>Avec votre accord, Google Analytics et HubSpot mesurent les visites et le parcours commercial, et Vercel Speed Insights mesure la rapidité des pages publiques pour améliorer Audiotel Premium Pro. Aucune donnée saisie dans les formulaires n’est envoyée à Google Analytics. Refuser n’empêche pas d’utiliser le site. <a href="/cookies-traceurs/">En savoir plus</a>.</p><div class="pgi-consent-actions"><button type="button" data-consent-reject>Refuser</button><button type="button" data-consent-accept>Accepter</button></div>';
   document.body.appendChild(b);
   b.querySelector("[data-consent-accept]").addEventListener("click",()=>{accept();b.hidden=true});
   b.querySelector("[data-consent-reject]").addEventListener("click",()=>{write("rejected");b.hidden=true;reject()});
