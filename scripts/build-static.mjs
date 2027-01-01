@@ -112,6 +112,7 @@ const files=[
   "assets/business-live-header.js",
   "assets/business-live-header.css",
   "assets/cockpit-touch.css",
+  "assets/cockpit-hierarchy.css",
   "assets/cockpit-growth-suite.js",
   "assets/cockpit-growth-suite.css",
   "assets/performance-radar.js",
@@ -220,7 +221,7 @@ fs.copyFileSync(path.join(dist,"llms.txt"),path.join(dist,"ai.txt"));
 const cockpitPath=path.join(dist,"cockpit.html");
 const cockpitHtml=fs.readFileSync(path.join(root,"index.html"),"utf8")
   .replace(/((?:src|href)=")(assets\/[^"]+\.(?:js|css))(")/gi,(_all,prefix,url,suffix)=>prefix+"/"+url+"?v="+publicAssetVersion+suffix)
-  .replace("</head>",'<link id="cockpit-touch-css" rel="stylesheet" href="/assets/cockpit-touch.css?v='+publicAssetVersion+'">\n</head>');
+  .replace("</head>",'<link id="cockpit-touch-css" rel="stylesheet" href="/assets/cockpit-touch.css?v='+publicAssetVersion+'"><link rel="stylesheet" href="/assets/cockpit-hierarchy.css?v='+publicAssetVersion+'">\n</head>');
 fs.writeFileSync(cockpitPath,cockpitHtml);
 for(const file of ["assets/app.js","assets/cockpit-pro.js","assets/executive-workspace.js","assets/live-finance.js"]){
   const target=path.join(dist,file);

@@ -142,7 +142,7 @@ function mount(root){
   function reply(q){
     if(!current||!q.trim())return;
     voice.stop();const response=answerDirection(q,current,record);lastAnswer=response;
-    const article=el("article");article.append(el("strong","Vous"),el("p",q.slice(0,500)),el("strong","Assistante de direction"),...response.map(line=>el("p",line)));chat.append(article);
+    const article=el("article");article.append(el("strong","Vous"),el("p",q.slice(0,500)),el("strong","Assistante de direction"),...response.map(line=>["Activité télécom.","Finance et reversements.","Clients et portabilité.","Automatisations et supervision.","Priorités de direction."].includes(line)?el("h4",line.slice(0,-1)):el("p",line)));chat.append(article);
     while(chat.children.length>8)chat.firstElementChild.remove();
     listenAnswer.disabled=false;input.value="";
   }
@@ -185,5 +185,6 @@ export function renderDirectionAssistant(root,c,s){
   scopeKey=k;current=c;record=s;p.box.hidden=false;p.period.value=c.period in labels?c.period:"today";
   const report=buildDirectionReport(c,s);p.status.textContent=report.head+" "+(report.operational?"Supervision synchronisée.":"Supervision à actualiser.");
   p.ask.disabled=false;p.listen.disabled=false;
-  p.transcript.replaceChildren(...report.all.map(line=>el("p",line)));
+  p.transcript.replaceChildren(el("p",report.head));
+  for(const [key,title] of Object.entries(report.titles)){const group=el("section",null,"pgi-direction-report-group");group.append(el("h4",title),...report.groups[key].map(line=>el("p",line)));p.transcript.append(group);}
 }

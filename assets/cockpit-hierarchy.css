@@ -1,0 +1,51 @@
+/* Private cockpit only: semantic section hierarchy, no data or navigation changes. */
+.main .view{--section-accent:#e0b47c;--section-tint:rgba(224,180,124,.075)}
+#view-calls{--section-accent:#9cc8e7;--section-tint:rgba(156,200,231,.07)}
+#view-finance{--section-accent:#e6c286;--section-tint:rgba(230,194,134,.08)}
+#view-accounting{--section-accent:#b9b3dc;--section-tint:rgba(185,179,220,.065)}
+#view-experts{--section-accent:#9ac8ca;--section-tint:rgba(154,200,202,.065)}
+#view-carriers,#view-wholesale{--section-accent:#c7bc99;--section-tint:rgba(199,188,153,.065)}
+#view-system{--section-accent:#a8c4df;--section-tint:rgba(168,196,223,.065)}
+#view-settings{--section-accent:#cbb6a5;--section-tint:rgba(203,182,165,.065)}
+.main .topbar-title h1{font-size:clamp(19px,2.1vw,25px)!important;font-weight:800;letter-spacing:-.025em;color:#f8eadd}
+.main .view.active>section,.main .view.active>div:not(.sample-scope-note){margin-bottom:20px}
+.main .view .panel,.main .view .acc-section{border-top:2px solid color-mix(in srgb,var(--section-accent) 55%,transparent);background-image:linear-gradient(180deg,var(--section-tint),transparent 80px);min-width:0}
+.main .view :is(.panel,.acc-head,.acc-section-head,.activation-center,.wholesale-hero,.command-deck,.kgs-head,.pgi-exec-head) h2{color:#f8ecdf;font-size:clamp(17px,1.9vw,22px);font-weight:780;line-height:1.24;letter-spacing:-.012em}
+.main .view :is(.panel-kicker,.command-kicker,.kgs-title>div>span){color:var(--section-accent);font-weight:800;letter-spacing:.085em}
+.main .view .panel-head{padding-bottom:10px;border-bottom:1px solid rgba(238,211,182,.15)}
+.main .view .acc-section-head h3{color:var(--section-accent);font-size:clamp(16px,1.8vw,20px)}
+.main #executive-workspace{border-color:#9f764d;background:linear-gradient(180deg,#39291f,#2b211b);padding:clamp(12px,2.2vw,22px)}
+.main #executive-workspace>.pgi-exec-head{padding-bottom:14px;border-bottom:1px solid #816248}
+.main #executive-workspace .pgi-exec-head p{color:#e4bb88}
+.main #executive-workspace .pgi-exec-kpi{background:#211c19;border-color:#785d47;border-radius:10px}
+.main #executive-workspace .pgi-exec-kpi strong{color:#f9e4c5;font-size:clamp(21px,3vw,30px)}
+.main #executive-workspace .pgi-exec-kpi span,.main #executive-workspace .pgi-exec-kpi small{color:#dbc7b5}
+.main .pgi-exec-split>section{background:#25211e;border-top:2px solid #aa895d;padding:15px}
+.main .pgi-exec-split>section+section{border-top-color:#8fafc6}
+.main .pgi-exec-split>section h3{color:#eccb9c;font-size:17px;line-height:1.3}
+.main .pgi-exec-split>section+section h3{color:#c3dfef}
+.main .pgi-exec-details{border:1px solid #725a48;border-radius:9px;padding:4px 12px;margin:12px 0;background:#2c231e}
+.main .pgi-exec-details summary{font-weight:700;color:#e5c7a2}
+.main .pgi-direction-assistant{background:#282726;border:1px solid #657b8a;border-radius:12px;padding:15px;margin-top:22px}
+.main .pgi-direction-assistant>h3{color:#d2e7f2;font-size:clamp(19px,2.2vw,23px);border-left:3px solid #96bed4;padding-left:10px;margin-bottom:12px}
+.main .pgi-direction-assistant>.pgi-direction-status{background:#1e2529;padding:10px 12px;border-radius:8px;color:#d7e3e8}
+.main .pgi-direction-assistant>.pgi-direction-controls .secondary-btn{background:#283c48;border:1px solid #60849b;color:#e4f0f7}
+.main .pgi-direction-chat article{background:#24211e;border-color:#6b594b;padding:13px}
+.main .pgi-direction-chat article>strong{color:#b9d8e9;display:block;margin:10px 0 4px}
+.main .pgi-direction-chat article>strong:first-child{margin-top:0}
+.main .pgi-direction-chat h4{color:#edc89b;border-bottom:1px solid #70553d;padding:8px 0 5px;margin:12px 0 4px;font-size:15px}
+.main .pgi-direction-voice{background:#32271e;border:1px solid #977144;border-top:3px solid #e0b47c;border-radius:10px;padding:14px;margin-top:22px}
+.main .pgi-direction-voice h3{color:#f5d6ab;font-size:clamp(18px,2vw,21px)}
+.main .pgi-direction-voice .pgi-direction-controls button:first-child{background:#e2b87e;color:#261c14;border-color:#e2b87e;font-weight:800}
+.main .pgi-direction-voice details summary{color:#f1d2ac;font-weight:700}
+.main .pgi-direction-report-group{border:1px solid #735b43;border-radius:9px;background:#28211b;padding:12px;margin:12px 0}
+.main .pgi-direction-report-group h4{color:#edc89b;font-size:16px;margin:0 0 10px;padding-bottom:7px;border-bottom:1px solid #735b43}
+.main .pgi-direction-report-group p{margin:8px 0;color:#f2e7da}
+@media(max-width:820px){
+ .main .view.active>section,.main .view.active>div:not(.sample-scope-note){margin-bottom:16px}
+ .main #executive-workspace{padding:12px}
+ .main .pgi-direction-assistant,.main .pgi-direction-voice{padding:12px}
+ .main .pgi-direction-controls{gap:7px}
+ .main .pgi-direction-controls .secondary-btn{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+ .main .pgi-direction-voice .pgi-direction-controls button:first-child{width:100%}
+}

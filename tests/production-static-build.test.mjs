@@ -91,12 +91,16 @@ test("production static build publishes marketing root and private cockpit",()=>
 
     assert.match(cockpit,/Cockpit \/ PGI Telecom/);
     assert.match(cockpit,/noindex,nofollow,noarchive/);
-    for(const asset of ["app.js","workspace.js","config.js","styles.css","cockpit-touch.css"])
+    for(const asset of ["app.js","workspace.js","config.js","styles.css","cockpit-touch.css","cockpit-hierarchy.css"])
       assert.ok(cockpit.includes("/assets/"+asset+"?v="+"c".repeat(12)),asset+" must use current release");
+    assert.doesNotMatch(root,/cockpit-hierarchy\.css/);
+    assert.doesNotMatch(fs.readFileSync("dist/client.html","utf8"),/cockpit-hierarchy\.css/);
+    assert.equal(fs.readFileSync("dist/assets/cockpit-hierarchy.css","utf8"),fs.readFileSync("assets/cockpit-hierarchy.css","utf8"));
     const worker=fs.readFileSync("dist/service-worker.js","utf8");
     assert.ok(worker.includes("pgi-v59-cockpit-"+"c".repeat(12)));
     assert.ok(worker.includes('n(r,"/cockpit.html")'));
     assert.ok(worker.includes('"/assets/app.js?v='+"c".repeat(12)+'"'));
+    assert.ok(worker.includes('"/assets/cockpit-hierarchy.css?v='+"c".repeat(12)+'"'));
     const app=fs.readFileSync("dist/assets/app.js","utf8");
     assert.ok(app.includes('import("./cockpit-pro.js?v='+"c".repeat(12)+'")'));
     const executive=fs.readFileSync("dist/assets/executive-workspace.js","utf8");
