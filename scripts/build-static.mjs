@@ -20,6 +20,7 @@ const files=[
   "site/application.css",
   "site/payment-card.css",
   "site/site.js",
+  "site/vercel-sva-diagnostic.js",
   "site/footer-year.js",
   "site/site-search.js",
   "site/share.js",

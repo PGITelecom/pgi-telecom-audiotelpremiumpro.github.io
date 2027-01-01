@@ -29,6 +29,7 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://audiotel-premium-pro.com/#website","url":"https://audiotel-premium-pro.com/","name":"Audiotel Premium Pro","alternateName":["PGI Telecom","PGI Telecom - Audiotel Premium Pro"],"inLanguage":"fr-FR","publisher":{"@id":"https://audiotel-premium-pro.com/#organization"}},{"@type":"Organization","@id":"https://audiotel-premium-pro.com/#organization","name":"PGI Telecom","alternateName":"Audiotel Premium Pro","url":"https://audiotel-premium-pro.com/","email":"support@audiotel-premium-pro.com","logo":{"@type":"ImageObject","@id":"https://audiotel-premium-pro.com/#logo","url":"https://audiotel-premium-pro.com/assets/audiotel-brand-logo-v33.png","contentUrl":"https://audiotel-premium-pro.com/assets/audiotel-brand-logo-v33.png","caption":"PGI Telecom - Audiotel Premium Pro"},"contactPoint":{"@type":"ContactPoint","contactType":"customer support","email":"support@audiotel-premium-pro.com","availableLanguage":["fr"]}},{"@type":"WebPage","@id":"https://audiotel-premium-pro.com/#webpage","url":"https://audiotel-premium-pro.com/","name":"Numéro surtaxé Audiotel / SVA | Audiotel Premium Pro","description":"Monétisez vos appels avec Audiotel Premium Pro : numéro surtaxé Audiotel/SVA, nouveau numéro ou portabilité, suivi en ligne et espace client à 4,90€ TTC/mois.","isPartOf":{"@id":"https://audiotel-premium-pro.com/#website"},"about":{"@id":"https://audiotel-premium-pro.com/#service"},"inLanguage":"fr-FR"},{"@type":"Service","@id":"https://audiotel-premium-pro.com/#service","name":"Audiotel Premium Pro","alternateName":"PGI Telecom Audiotel Premium Pro","url":"https://audiotel-premium-pro.com/","provider":{"@id":"https://audiotel-premium-pro.com/#organization"},"serviceType":["Numéro surtaxé Audiotel","Numéro SVA","Plateforme Audiotel","Suivi des reversements Audiotel","Portabilité numéro SVA"],"areaServed":{"@type":"Country","name":"France"},"audience":[{"@type":"Audience","audienceType":"Particuliers"},{"@type":"BusinessAudience","audienceType":"Professionnels et entreprises"}],"offers":{"@type":"Offer","price":"4.90","priceCurrency":"EUR","url":"https://audiotel-premium-pro.com/demande-ouverture/","description":"Abonnement plateforme 4,90€ TTC/mois, facturé mensuellement d’avance, à durée indéterminée et résiliable à tout moment avec effet à la fin de la période payée; numéro et reversements soumis à conditions distinctes."}}]}</script>
 <link rel="stylesheet" href="site.css">
 <script src="site.js" defer></script>
+<script src="/site/vercel-sva-diagnostic.js" defer></script>
 <script src="/site/hubspot-tracking.js" defer></script>
 </head>
 <body class="home-page">
@@ -126,22 +127,6 @@
 </div>
 <p class="hero-savings-economic"><strong>Le vrai coût d’une offre Audiotel ne se limite pas à son abonnement.</strong> Il faut aussi regarder ce que chaque minute vous reverse réellement. Un faible écart par minute peut représenter une différence significative sur un mois complet.</p>
 <p class="hero-savings-note">Simulation indicative et non contractuelle. Comparez toujours à volume et périmètre équivalents avec votre offre actuelle et les conditions définitives qui vous seront proposées.</p>
-<section id="vercel-sva-diagnostic" class="hero-savings" hidden aria-labelledby="vercel-sva-title">
- <div class="hero-savings-head"><span>ANALYSE PERSONNALISÉE · IA VERCEL</span><strong id="vercel-sva-title">Votre diagnostic de reversement offert</strong></div>
- <p>Vous exploitez déjà un numéro SVA ? Mesurez ce que chaque minute vous rapporte réellement et découvrez les points à vérifier avant de changer d’opérateur.</p>
- <form id="vercel-sva-form" autocomplete="off">
-  <div class="hero-savings-fields">
-   <div class="field"><label for="vd-minutes">Minutes facturées par mois</label><input id="vd-minutes" type="number" inputmode="numeric" min="1" max="10000000" step="1" required></div>
-   <div class="field"><label for="vd-reversement">Reversement mensuel sur votre relevé (€)</label><input id="vd-reversement" type="number" inputmode="decimal" min="0" max="10000000" step="0.01" required></div>
-   <div class="field"><label for="vd-fees">Frais récurrents à déduire (€)</label><input id="vd-fees" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" required></div>
-   <div class="field"><label for="vd-goal">Votre priorité</label><select id="vd-goal"><option value="reversement">Améliorer mon reversement</option><option value="portabilite">Étudier ma portabilité</option><option value="frais">Réduire mes frais</option><option value="conditions">Vérifier mes conditions</option></select></div>
-  </div>
-  <p class="hero-savings-note">N’indiquez aucun nom, numéro de téléphone, e-mail ou contrat. Renseignez des montants sur une base fiscale identique et prenez garde à ne pas déduire deux fois les frais.</p>
-  <label><input type="checkbox" id="vd-consent" required> J’accepte de transmettre ces seules données chiffrées à l’IA Vercel pour établir ce diagnostic.</label>
-  <p><button class="btn primary" id="vd-button" type="submit">Analyser ma situation</button></p>
- </form>
- <div id="vd-result" aria-live="polite" hidden></div>
-</section>
 </aside>
 </div>
 </section>
