@@ -129,3 +129,16 @@ test("delayed Android voice inventory is awaited and a cancelled request cannot 
  inventory=[];voice.play(["Ne doit pas être lu"]);const late=changed;voice.stop();inventory=[{lang:"fr-FR",localService:true}];late();assert.equal(spoken.length,1);assert.equal(changed,null);
  const remote=createDirectionVoice({...engine,getVoices:()=>[{lang:"en-US",localService:true},{lang:"fr-FR",localService:false}]},U);remote.play(["Privé"]);assert.equal(remote.mode,"unavailable");remote.stop();remote.playSystem();assert.equal(spoken.length,1);
 });
+
+test("one-question French dictation has no automatic microphone restart or callback after cancellation",async()=>{
+ const {createQuestionDictation}=await import("../assets/executive-voice-input.js");
+ let latest,starts=0,stops=0,aborts=0,allowed=true;const texts=[],states=[];
+ class Recognition{constructor(){latest=this;}start(){starts++;this.onstart?.()}stop(){stops++}abort(){aborts++;this.onend?.()}}
+ const voice=createQuestionDictation(Recognition,q=>texts.push(q),(state,msg)=>states.push([state,msg]),()=>allowed);
+ assert.equal(voice.start(),true);assert.equal(latest.lang,"fr-FR");assert.equal(latest.continuous,false);assert.equal(latest.interimResults,false);
+ assert.equal(voice.start(),false);
+ const first=latest;first.onresult({resultIndex:0,results:[Object.assign([{transcript:"Combien d’appels aujourd’hui ?"}],{isFinal:true})]});assert.deepEqual(texts,["Combien d’appels aujourd’hui ?"]);assert.equal(stops,1);assert.equal(voice.active,false);assert.equal(starts,1);
+ first.onresult({results:[Object.assign([{transcript:"Ne pas redire"}],{isFinal:true})]});assert.equal(texts.length,1);
+ voice.start();const second=latest;voice.stop();assert.equal(aborts,1);second.onresult({results:[Object.assign([{transcript:"Privé"}],{isFinal:true})]});assert.equal(texts.length,1);
+ allowed=false;assert.equal(voice.start(),false);assert.equal(starts,2);
+});

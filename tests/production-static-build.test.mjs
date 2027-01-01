@@ -105,6 +105,7 @@ test("production static build publishes marketing root and private cockpit",()=>
     assert.ok(app.includes('import("./cockpit-pro.js?v='+"c".repeat(12)+'")'));
     const executive=fs.readFileSync("dist/assets/executive-workspace.js","utf8");
     assert.ok(executive.includes('import("./executive-assistant.js?v='+"c".repeat(12)+'")'));
+    const assistant=fs.readFileSync("dist/assets/executive-assistant.js","utf8");assert.ok(assistant.includes('import("./executive-voice-input.js?v='+"c".repeat(12)+'")'));assert.ok(fs.existsSync("dist/assets/executive-voice-input.css"));assert.doesNotMatch(root,/executive-voice-input/);
 
     assert.match(legacy,/rel="canonical" href="https:\/\/audiotel-premium-pro\.com\/"/);
     assert.match(robots,/Disallow: \/cockpit/);

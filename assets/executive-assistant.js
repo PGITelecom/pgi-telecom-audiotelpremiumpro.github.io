@@ -125,7 +125,7 @@ export function createDirectionVoice(engine,Utterance,onStatus=()=>{}){
     stop,get mode(){return mode;}
   };
 }
-let panel=null,current=null,record=null,lastAnswer=[],scopeKey="",voice=null;
+let panel=null,current=null,record=null,lastAnswer=[],scopeKey="",voice=null,assistantVoice=null;
 function el(tag,content,cls){const node=document.createElement(tag);if(content!=null)node.textContent=content;if(cls)node.className=cls;return node;}
 function makeButton(label,action){const b=el("button",label,"secondary-btn");b.type="button";b.addEventListener("click",action);return b;}
 function mount(root){
@@ -141,39 +141,40 @@ function mount(root){
   const chat=el("div",null,"pgi-direction-chat");chat.setAttribute("aria-live","polite");
   function reply(q){
     if(!current||!q.trim())return;
-    voice.stop();const response=answerDirection(q,current,record);lastAnswer=response;
-    const article=el("article");article.append(el("strong","Vous"),el("p",q.slice(0,500)),el("strong","Assistante de direction"),...response.map(line=>["Activité télécom.","Finance et reversements.","Clients et portabilité.","Automatisations et supervision.","Priorités de direction."].includes(line)?el("h4",line.slice(0,-1)):el("p",line)));chat.append(article);
+    assistantVoice?.cancel();voice.stop();const response=answerDirection(q,current,record);lastAnswer=response;
+    const article=el("article");article.append(el("strong","Vous"),el("p",q.slice(0,500)),el("strong","Assistante de direction"),...response.map(line=>["Activité télécom.","Finance et reversements.","Clients et portabilité.","Automatisations et supervision.","Priorités de direction."].includes(line)?el("h4",line.slice(0,-1)):el("p",line)));const speaker=makeButton("Écouter cette réponse",()=>{if(current&&article.isConnected){assistantVoice?.cancel();voice.play(response)}});speaker.classList.add("pgi-answer-speaker");article.append(speaker);chat.append(article);
     while(chat.children.length>8)chat.firstElementChild.remove();
-    listenAnswer.disabled=false;input.value="";
+    listenAnswer.disabled=false;assistantVoice?.setAnswer(true);input.value="";return response;
   }
   form.addEventListener("submit",e=>{e.preventDefault();reply(input.value);});
   const shortcuts=el("div",null,"pgi-direction-controls");
   for(const [l,q] of [["Activité","Activité télécom"],["Finance","Finance et reversements"],["Clients","Clients et portabilité"],["Supervision","Automatisations et supervision"],["Priorités","Priorités de direction"]])shortcuts.append(makeButton(l,()=>reply(q)));
-  const clear=makeButton("Effacer la conversation",()=>{chat.replaceChildren();lastAnswer=[];listenAnswer.disabled=true;voice.stop();input.value="";});
+  const clear=makeButton("Effacer la conversation",()=>{assistantVoice?.cancel();assistantVoice?.setAnswer(false);chat.replaceChildren();lastAnswer=[];listenAnswer.disabled=true;voice.stop();input.value="";});
   const voiceSection=el("section",null,"pgi-direction-voice");voiceSection.append(el("h3","Statistiques et bilan vocal"));
   const vStatus=el("p","Lecture à la demande.","pgi-direction-status");vStatus.setAttribute("role","status");
   const controls=el("div",null,"pgi-direction-controls");
-  const listen=makeButton("Écouter le bilan complet",()=>{const r=buildDirectionReport(current,record);if(r)voice.play(r.all);});
-  const listenAnswer=makeButton("Écouter la réponse",()=>{if(current&&lastAnswer.length)voice.play(lastAnswer);});listenAnswer.disabled=true;
+  const listen=makeButton("Écouter le bilan complet",()=>{const r=buildDirectionReport(current,record);if(r){assistantVoice?.cancel();voice.play(r.all)};});
+  const listenAnswer=makeButton("Écouter la réponse",()=>{if(current&&lastAnswer.length){assistantVoice?.cancel();voice.play(lastAnswer)};});listenAnswer.disabled=true;
   const pause=makeButton("Pause",()=>voice.pause()),resume=makeButton("Reprendre",()=>voice.resume()),stop=makeButton("Arrêter",()=>voice.stop());pause.disabled=resume.disabled=stop.disabled=true;
   const fallback=el("div",null,"pgi-direction-voice-fallback");fallback.hidden=true;
   const system=makeButton("Utiliser la voix française du téléphone",()=>{if(current)voice.playSystem();});
   fallback.append(el("p","La voix du téléphone peut utiliser un service de synthèse en ligne. En choisissant cette option, vous autorisez la lecture du bilan par ce service, sans crédit IA Vercel."),system);
-  voice=createDirectionVoice(window.speechSynthesis,window.SpeechSynthesisUtterance,(state,msg)=>{vStatus.textContent=msg;pause.disabled=state!=="playing";resume.disabled=state!=="paused";stop.disabled=state==="idle";fallback.hidden=state!=="unavailable";});
+  voice=createDirectionVoice(window.speechSynthesis,window.SpeechSynthesisUtterance,(state,msg)=>{vStatus.textContent=msg;pause.disabled=state!=="playing";resume.disabled=state!=="paused";stop.disabled=state==="idle";fallback.hidden=state!=="unavailable";assistantVoice?.update(state,msg);});
   controls.append(listen,listenAnswer,pause,resume,stop);
   const details=el("details");details.append(el("summary","Lire le bilan complet"));const transcript=el("div");details.append(transcript);
   voiceSection.append(controls,vStatus,fallback,details);
   box.append(period,status,shortcuts,form,chat,clear,voiceSection);
   root.querySelector(".pgi-exec-grid")?.after(box);
   panel={box,status,period,chat,input,transcript,listenAnswer,listen,ask};
+  import("./executive-voice-input.js").then(m=>{assistantVoice=m.attachAssistantVoice(form,{canUse:()=>!!current&&!box.hidden&&!document.hidden&&(!box.closest(".view")||box.closest(".view").classList.contains("active")),question:q=>{const a=reply(q);if(a)voice.play(a)},read:()=>{if(current&&lastAnswer.length)voice.play(lastAnswer)},pause:()=>voice.pause(),resume:()=>voice.resume(),stop:()=>voice.stop(),system:()=>{if(current)voice.playSystem()}});assistantVoice.setAnswer(lastAnswer.length>0)}).catch(()=>{});
   window.addEventListener("pagehide",()=>clearDirection());
-  document.addEventListener("visibilitychange",()=>{if(document.hidden)voice?.stop();});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden){assistantVoice?.cancel();voice?.stop();}});
   const view=root.closest(".view");
-  if(view&&window.MutationObserver)new window.MutationObserver(()=>{if(!view.classList.contains("active"))voice?.stop();}).observe(view,{attributes:true,attributeFilter:["class"]});
+  if(view&&window.MutationObserver)new window.MutationObserver(()=>{if(!view.classList.contains("active")){assistantVoice?.cancel();voice?.stop();}}).observe(view,{attributes:true,attributeFilter:["class"]});
   return panel;
 }
 export function invalidateDirection(){
-  current=null;record=null;lastAnswer=[];scopeKey="";voice?.stop();if(panel){panel.chat.replaceChildren();panel.transcript.replaceChildren();panel.listenAnswer.disabled=true;panel.listen.disabled=true;panel.ask.disabled=true;panel.status.textContent="Actualisation des données en cours.";}
+  current=null;record=null;lastAnswer=[];scopeKey="";assistantVoice?.cancel();assistantVoice?.setAnswer(false);voice?.stop();if(panel){panel.chat.replaceChildren();panel.transcript.replaceChildren();panel.listenAnswer.disabled=true;panel.listen.disabled=true;panel.ask.disabled=true;panel.status.textContent="Actualisation des données en cours.";}
 }
 export function clearDirection(){
   invalidateDirection();if(panel){panel.box.hidden=true;panel.input.value="";}
