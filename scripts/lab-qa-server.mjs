@@ -8,6 +8,11 @@ if(!local&&(process.env.PGI_QA_ONLY!=="1"||process.env.VERCEL_ENV==="production"
   throw new Error("Laboratory refuses to start outside isolated QA environment");
 }
 // No production backend, database, network client, Stripe, Resend, HubSpot, or real AI.
+// The sole external UI exception is the official Vercel audit toolbar, only
+// inside the already protected, non-production Vercel QA environment.
+const toolbar=!local&&process.env.VERCEL==="1"&&process.env.PGI_QA_ONLY==="1";
+const lockedCsp="default-src 'self';script-src 'self' 'unsafe-inline';style-src 'self' 'unsafe-inline';img-src 'self' data:;connect-src 'self';font-src 'self';object-src 'none';frame-src 'none';frame-ancestors 'none';form-action 'self';base-uri 'none'";
+const toolbarCsp="default-src 'self';script-src 'self' 'unsafe-inline' https://vercel.live;style-src 'self' 'unsafe-inline' https://vercel.live;img-src 'self' data: blob: https://vercel.live https://vercel.com;connect-src 'self' https://vercel.live wss://ws-us3.pusher.com;font-src 'self' https://vercel.live https://assets.vercel.com;object-src 'none';frame-src https://vercel.live;frame-ancestors 'none';form-action 'self';base-uri 'none'";
 const root=path.resolve("dist");
 const allowedPages=new Set(["/","/solutions-audiotel/","/portabilite-numero-sva/","/demande-ouverture/","/numero-sva/","/comparateur-audiotel/","/changer-operateur-audiotel/","/tarif-numero-sva/","/reversement-audiotel/","/audiotel-professionnels/","/audiotel-independants/"]);
 const types={".html":"text/html; charset=utf-8",".js":"application/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".webp":"image/webp",".png":"image/png",".svg":"image/svg+xml",".json":"application/json",".ico":"image/x-icon"};
@@ -21,14 +26,14 @@ const server=http.createServer(async(req,res)=>{
  res.setHeader("Cache-Control","no-store");
  res.setHeader("Referrer-Policy","no-referrer");
  res.setHeader("X-Content-Type-Options","nosniff");
- res.setHeader("Content-Security-Policy","default-src 'self';script-src 'self' 'unsafe-inline';style-src 'self' 'unsafe-inline';img-src 'self' data:;connect-src 'self';font-src 'self';object-src 'none';frame-src 'none';frame-ancestors 'none';form-action 'self';base-uri 'none'");
+ res.setHeader("Content-Security-Policy",toolbar?toolbarCsp:lockedCsp);
  const url=new URL(req.url,"http://laboratory.invalid"),p=url.pathname;
  try{
   if(p==="/robots.txt"){res.end("User-agent: *\nDisallow: /\n");return}
   if(p==="/qa-guard.js"){res.setHeader("Content-Type","application/javascript");res.end(guard);return}
   if(p==="/service-worker.js"){res.writeHead(404);res.end();return}
   if(p==="/site/hubspot-tracking.js"){res.setHeader("Content-Type","application/javascript");res.end("window.PGIAnalytics=Object.freeze({track:()=>false,identify:()=>false});window.PGITrackingPreferences={status:()=> 'rejected'};");return}
-  if(p==="/api/v1/health")return json(res,200,{mode:"laboratoire",real_services:false,external_requests:false,production_data:false});
+  if(p==="/api/v1/health")return json(res,200,{mode:"laboratoire",real_services:false,external_requests:false,production_data:false,vercel_toolbar_ui_allowed:toolbar});
   if(p==="/api/v1/public/vercel-sva-diagnostic"){
    if(req.method==="GET")return json(res,200,{enabled:true,mode:"simulation"});
    if(req.method==="POST")return json(res,200,await analyzeSvaDiagnostic(await readJson(req),{env:{}}));
