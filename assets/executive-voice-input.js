@@ -40,9 +40,9 @@ export function attachAssistantVoice(form,options){
   try{const stream=await media.getUserMedia({audio:true});stream.getTracks().forEach(t=>t.stop());if(own!==requestEpoch||!options.canUse())return;waiting=false;speak.disabled=false;end.disabled=true;dictation.start()}
   catch(e){if(own!==requestEpoch)return;waiting=false;speak.disabled=false;end.disabled=true;status.textContent=e.name==="NotAllowedError"?"Microphone bloqué. Dans les paramètres du navigateur, autorisez le microphone pour ce site, puis réessayez.":"Microphone momentanément inaccessible. Vérifiez les autorisations du téléphone."}
  }
- const speak=btn("Parler à l’assistante",requestMic);
+ const speak=btn("Parler à l’assistant",requestMic);
  const end=btn("Arrêter la dictée",cancel);end.disabled=true;
- const read=btn("Écouter la réponse de l’assistante",()=>{cancel();options.read()});read.disabled=true;
+ const read=btn("Écouter la réponse de l’assistant",()=>{cancel();options.read()});read.disabled=true;
  const pause=btn("Pause",()=>options.pause()),resume=btn("Reprendre",()=>options.resume()),stop=btn("Arrêter la lecture",()=>options.stop());pause.disabled=resume.disabled=stop.disabled=true;
  const fallback=el("div");fallback.hidden=true;
  fallback.append(el("p","La voix du téléphone peut utiliser une synthèse en ligne. En choisissant cette option, vous autorisez la lecture de la réponse par ce service."),btn("Utiliser la voix du téléphone",()=>options.system()));

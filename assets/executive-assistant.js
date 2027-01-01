@@ -1,3 +1,5 @@
+import {fetchQuestionPeriod,contextualQuestion} from "./executive-question-period.js";
+import {targetedDirectionAnswer} from "./executive-answer-router.js";
 // Private direction cockpit: read-only, local analysis and local French voice.
 // The existing authenticated cockpit is the only data source. No AI API,
 // third-party request, autonomous action, persistence or additional job.
@@ -44,7 +46,7 @@ export function buildDirectionReport(c,s,now=Date.now()){
     if(count(o.pending_kyc)>0)groups.priorites.push("Vérifier les dossiers KYC avant mise en service.");
     if(count(o.due_work)>0)groups.priorites.push("Examiner les "+n(o.due_work)+" travaux échus dans la supervision.");
   }else groups.clients.push("Comptes et portabilités : données opérationnelles indisponibles.");
-  groups.clients.push("Les nouveaux clients et prospects acquis pendant la période ne sont pas mesurés par ces compteurs.");
+  groups.clients.push(o&&count(o.new_accounts_today)!==null?"Comptes clients créés aujourd’hui : "+n(o.new_accounts_today)+". Inscription distincte d’un client payant.":"Les nouveaux clients et prospects acquis pendant la période ne sont pas mesurés par ces compteurs.");
   if(operational){
     for(const [key,label] of [["accounting","Comptabilité"],["portability","Portabilité"],["daily_report","Bilan quotidien"]])groups.supervision.push(label+"."+visibleJob(jobs?.[key]));
     if(o)groups.supervision.push("Connexions API opérateurs déclarées prêtes : "+n(count(o.recorded_api_connections))+". Travaux échus : "+n(count(o.due_work))+". Mises en anomalie en trente jours : "+n(count(o.dead_letters_30d))+".");
@@ -61,21 +63,11 @@ export function buildDirectionReport(c,s,now=Date.now()){
 export function answerDirection(question,c,s,now=Date.now()){
   const report=buildDirectionReport(c,s,now);
   if(!report)return ["Les données de direction ne sont pas accessibles."];
-  const q=text(question);
-  // Do not silently substitute the selected period for one explicitly requested.
-  const explicit=/\bhier\b|mois dernier|semaine derniere/.test(q)?"custom":/aujourd.hui|ce jour/.test(q)?"today":/7 jours|sept jours/.test(q)?"7d":/cette semaine/.test(q)?"week":/ce mois|mois en cours/.test(q)?"month":/cette annee/.test(q)?"year":null;
-  if(explicit&&explicit!==c.period)return ["Choisissez "+(labels[explicit]||"la période demandée")+" dans les filtres du cockpit, puis reposez votre question."];
-  if(explicit==="custom")return ["Choisissez précisément les dates demandées dans le filtre personnalisé. Le bilan ne devine jamais les dates."];
+  const direct=targetedDirectionAnswer(question,c,s,report,now);if(direct)return direct;
+  const q=text(question).trim();
   if(/\b(bilan|resume|synthese|global)\b/.test(q))return report.all;
-  const selected=[];
-  if(/appel|minute|trafic|abandon|reponse|activite|reseau/.test(q))selected.push("activite");
-  if(/chiffre|revenu|finance|euros|marge|benefice|reversement|paiement|ca\b|tresorerie|rentabilite/.test(q))selected.push("finance");
-  if(/client|compte|dossier|prospect|portabilit|kyc|commercial/.test(q))selected.push("clients");
-  if(/webhook|stripe/.test(q))return [report.head,"Le statut de livraison des webhooks Stripe ne figure pas dans ces agrégats. Consultez les événements Stripe pour vérifier leurs réponses HTTP."];
-  if(/automatis|supervis|operateur|connecteur|cron|incident|service/.test(q))selected.push("supervision");
-  if(/priorit|faire|action|probleme|risque|amelior|urgence|conseil/.test(q))selected.push("priorites");
-  if(!selected.length)return ["Je peux analyser l’activité télécom, la finance, les clients et portabilités, les automatisations ou les priorités. Précisez le sujet."];
-  return [report.head,...selected.flatMap(k=>[report.titles[k]+".",...report.groups[k]])];
+  const shortcut=Object.keys(report.titles).find(k=>q===k||q===text(report.titles[k]));if(shortcut)return [report.head,report.titles[shortcut]+".",...report.groups[shortcut]];
+  return ["Je ne trouve pas encore l’information exacte pour cette question. Reformulez-la en précisant le chiffre ou le service concerné."];
 }
 export function createDirectionVoice(engine,Utterance,onStatus=()=>{}){
   let job=null,pending=null,run=0,mode="idle",timer=null,listener=null;
@@ -125,31 +117,34 @@ export function createDirectionVoice(engine,Utterance,onStatus=()=>{}){
     stop,get mode(){return mode;}
   };
 }
-let panel=null,current=null,record=null,lastAnswer=[],scopeKey="",voice=null,assistantVoice=null;
+let panel=null,current=null,record=null,lastAnswer=[],scopeKey="",voice=null,assistantVoice=null,questionEpoch=0,lastQuestion="";
 function el(tag,content,cls){const node=document.createElement(tag);if(content!=null)node.textContent=content;if(cls)node.className=cls;return node;}
 function makeButton(label,action){const b=el("button",label,"secondary-btn");b.type="button";b.addEventListener("click",action);return b;}
 function mount(root){
   if(panel)return panel;
   const box=el("section",null,"pgi-direction-assistant");box.id="pgi-direction-assistant";box.hidden=true;
-  const headline=el("h3","Assistante de direction");box.append(headline,el("p","Interrogez les données d’Audiotel Premium Pro. Analyse statistique locale, sans consommation de crédit IA."));
+  const headline=el("h3","Assistant de direction");box.append(headline,el("p","Interrogez les données d’Audiotel Premium Pro. Analyse statistique locale, sans consommation de crédit IA."));
   const status=el("p","Synchronisation en attente.","pgi-direction-status");status.setAttribute("role","status");
-  const period=el("select");period.setAttribute("aria-label","Période de l’assistante");
+  const period=el("select");period.setAttribute("aria-label","Période de l’assistant");
   for(const [id,label] of Object.entries(labels)){const opt=el("option",label);opt.value=id;if(id==="custom")opt.disabled=true;period.append(opt);}
   period.addEventListener("change",()=>{invalidateDirection();window.dispatchEvent(new CustomEvent("pgi:command",{detail:{id:"period-"+period.value}}));});
-  const form=el("form");form.className="pgi-direction-form";const input=el("input");input.type="text";input.maxLength=500;input.placeholder="Posez une question à votre assistante";input.setAttribute("aria-label","Votre question");
+  const form=el("form");form.className="pgi-direction-form";const input=el("input");input.type="text";input.maxLength=500;input.placeholder="Posez une question à votre assistant";input.setAttribute("aria-label","Votre question");
   const ask=el("button","Demander","secondary-btn");ask.type="submit";form.append(input,ask);
   const chat=el("div",null,"pgi-direction-chat");chat.setAttribute("aria-live","polite");
   function reply(q){
     if(!current||!q.trim())return;
-    assistantVoice?.cancel();voice.stop();const response=answerDirection(q,current,record);lastAnswer=response;
-    const article=el("article");article.append(el("strong","Vous"),el("p",q.slice(0,500)),el("strong","Assistante de direction"),...response.map(line=>["Activité télécom.","Finance et reversements.","Clients et portabilité.","Automatisations et supervision.","Priorités de direction."].includes(line)?el("h4",line.slice(0,-1)):el("p",line)));const speaker=makeButton("Écouter cette réponse",()=>{if(current&&article.isConnected){assistantVoice?.cancel();voice.play(response)}});speaker.classList.add("pgi-answer-speaker");article.append(speaker);chat.append(article);
+    assistantVoice?.cancel();voice.stop();const token=++questionEpoch,c=current,s=record,resolved=contextualQuestion(q,lastQuestion),answer=answerDirection(resolved,c,s);lastQuestion=resolved;
+    const finish=response=>{if(!current||token!==questionEpoch)return;lastAnswer=response;
+    const article=el("article");article.append(el("strong","Vous"),el("p",q.slice(0,500)),el("strong","Assistant de direction"),...response.map(line=>["Activité télécom.","Finance et reversements.","Clients et portabilité.","Automatisations et supervision.","Priorités de direction."].includes(line)?el("h4",line.slice(0,-1)):el("p",line)));const speaker=makeButton("Écouter cette réponse",()=>{if(current&&article.isConnected){assistantVoice?.cancel();voice.play(response)}});speaker.classList.add("pgi-answer-speaker");article.append(speaker);chat.append(article);
     while(chat.children.length>8)chat.firstElementChild.remove();
-    listenAnswer.disabled=false;assistantVoice?.setAnswer(true);input.value="";return response;
+    listenAnswer.disabled=false;assistantVoice?.setAnswer(true);input.value="";return response;};
+    if(answer[0]?.startsWith("Choisissez la période demandée")&&window.PGIApi?.summary)return fetchQuestionPeriod(resolved,c,s,answerDirection,window.PGIApi).then(r=>finish(r||answer));
+    return finish(answer);
   }
   form.addEventListener("submit",e=>{e.preventDefault();reply(input.value);});
   const shortcuts=el("div",null,"pgi-direction-controls");
   for(const [l,q] of [["Activité","Activité télécom"],["Finance","Finance et reversements"],["Clients","Clients et portabilité"],["Supervision","Automatisations et supervision"],["Priorités","Priorités de direction"]])shortcuts.append(makeButton(l,()=>reply(q)));
-  const clear=makeButton("Effacer la conversation",()=>{assistantVoice?.cancel();assistantVoice?.setAnswer(false);chat.replaceChildren();lastAnswer=[];listenAnswer.disabled=true;voice.stop();input.value="";});
+  const clear=makeButton("Effacer la conversation",()=>{questionEpoch++;lastQuestion="";assistantVoice?.cancel();assistantVoice?.setAnswer(false);chat.replaceChildren();lastAnswer=[];listenAnswer.disabled=true;voice.stop();input.value="";});
   const voiceSection=el("section",null,"pgi-direction-voice");voiceSection.append(el("h3","Statistiques et bilan vocal"));
   const vStatus=el("p","Lecture à la demande.","pgi-direction-status");vStatus.setAttribute("role","status");
   const controls=el("div",null,"pgi-direction-controls");
@@ -166,7 +161,7 @@ function mount(root){
   box.append(period,status,shortcuts,form,chat,clear,voiceSection);
   root.querySelector(".pgi-exec-grid")?.after(box);
   panel={box,status,period,chat,input,transcript,listenAnswer,listen,ask};
-  import("./executive-voice-input.js").then(m=>{assistantVoice=m.attachAssistantVoice(form,{canUse:()=>!!current&&!box.hidden&&!document.hidden&&(!box.closest(".view")||box.closest(".view").classList.contains("active")),question:q=>{const a=reply(q);if(a)voice.play(a)},read:()=>{if(current&&lastAnswer.length)voice.play(lastAnswer)},pause:()=>voice.pause(),resume:()=>voice.resume(),stop:()=>voice.stop(),system:()=>{if(current)voice.playSystem()}});assistantVoice.setAnswer(lastAnswer.length>0)}).catch(()=>{});
+  import("./executive-voice-input.js").then(m=>{assistantVoice=m.attachAssistantVoice(form,{canUse:()=>!!current&&!box.hidden&&!document.hidden&&(!box.closest(".view")||box.closest(".view").classList.contains("active")),question:q=>{Promise.resolve(reply(q)).then(a=>{if(a&&current)voice.play(a)})},read:()=>{if(current&&lastAnswer.length)voice.play(lastAnswer)},pause:()=>voice.pause(),resume:()=>voice.resume(),stop:()=>voice.stop(),system:()=>{if(current)voice.playSystem()}});assistantVoice.setAnswer(lastAnswer.length>0)}).catch(()=>{});
   window.addEventListener("pagehide",()=>clearDirection());
   document.addEventListener("visibilitychange",()=>{if(document.hidden){assistantVoice?.cancel();voice?.stop();}});
   const view=root.closest(".view");
@@ -174,7 +169,7 @@ function mount(root){
   return panel;
 }
 export function invalidateDirection(){
-  current=null;record=null;lastAnswer=[];scopeKey="";assistantVoice?.cancel();assistantVoice?.setAnswer(false);voice?.stop();if(panel){panel.chat.replaceChildren();panel.transcript.replaceChildren();panel.listenAnswer.disabled=true;panel.listen.disabled=true;panel.ask.disabled=true;panel.status.textContent="Actualisation des données en cours.";}
+  questionEpoch++;lastQuestion="";current=null;record=null;lastAnswer=[];scopeKey="";assistantVoice?.cancel();assistantVoice?.setAnswer(false);voice?.stop();if(panel){panel.chat.replaceChildren();panel.transcript.replaceChildren();panel.listenAnswer.disabled=true;panel.listen.disabled=true;panel.ask.disabled=true;panel.status.textContent="Actualisation des données en cours.";}
 }
 export function clearDirection(){
   invalidateDirection();if(panel){panel.box.hidden=true;panel.input.value="";}

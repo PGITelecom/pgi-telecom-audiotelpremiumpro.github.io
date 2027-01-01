@@ -51,7 +51,25 @@ export async function collectCustomerOperations(store){
  try{return await store.readSql.begin("read only",async tx=>{
   await tx.unsafe("SET LOCAL statement_timeout = '2500ms'");
   const [r]=await tx.unsafe(`
-  SELECT
+  WITH boundaries AS (
+   SELECT date_trunc('day',now() AT TIME ZONE 'Europe/Paris') AS today,
+    date_trunc('week',now() AT TIME ZONE 'Europe/Paris') AS week,
+    date_trunc('month',now() AT TIME ZONE 'Europe/Paris') AS month,
+    date_trunc('year',now() AT TIME ZONE 'Europe/Paris') AS year
+  ), account_counts AS (
+   SELECT count(*)::int AS total_accounts,
+    count(*) FILTER (WHERE status='active')::int AS active_accounts,
+    count(*) FILTER (WHERE created_at >= (b.today AT TIME ZONE 'Europe/Paris'))::int AS new_accounts_today,
+    count(*) FILTER (WHERE created_at >= ((b.today-interval '1 day') AT TIME ZONE 'Europe/Paris') AND created_at < (b.today AT TIME ZONE 'Europe/Paris'))::int AS new_accounts_yesterday,
+    count(*) FILTER (WHERE created_at >= ((b.today-interval '6 days') AT TIME ZONE 'Europe/Paris'))::int AS new_accounts_7d,
+    count(*) FILTER (WHERE created_at >= (b.week AT TIME ZONE 'Europe/Paris'))::int AS new_accounts_week,
+    count(*) FILTER (WHERE created_at >= ((b.week-interval '7 days') AT TIME ZONE 'Europe/Paris') AND created_at < (b.week AT TIME ZONE 'Europe/Paris'))::int AS new_accounts_last_week,
+    count(*) FILTER (WHERE created_at >= (b.month AT TIME ZONE 'Europe/Paris'))::int AS new_accounts_month,
+    count(*) FILTER (WHERE created_at >= ((b.month-interval '1 month') AT TIME ZONE 'Europe/Paris') AND created_at < (b.month AT TIME ZONE 'Europe/Paris'))::int AS new_accounts_last_month,
+    count(*) FILTER (WHERE created_at >= (b.year AT TIME ZONE 'Europe/Paris'))::int AS new_accounts_year
+   FROM tenants CROSS JOIN boundaries b WHERE tenant_type='customer' AND created_at<=now()
+  )
+  SELECT account_counts.*,
    (SELECT count(*)::int FROM tenant_portability_requests p JOIN tenants t ON t.id=p.tenant_id WHERE t.tenant_type<>'internal' AND p.status NOT IN ('ported','rejected','cancelled')) AS open_ports,
    (SELECT count(*)::int FROM tenant_portability_requests p JOIN tenants t ON t.id=p.tenant_id WHERE t.tenant_type<>'internal' AND p.status NOT IN ('ported','rejected','cancelled') AND p.automation_state IN ('action_required','failed')) AS blocked_ports,
    (SELECT count(*)::int FROM tenant_portability_requests p JOIN tenants t ON t.id=p.tenant_id WHERE t.tenant_type<>'internal' AND p.status NOT IN ('ported','rejected','cancelled') AND p.scheduled_at<now()) AS missed_scheduled_ports,
@@ -62,11 +80,13 @@ export async function collectCustomerOperations(store){
    (SELECT count(*)::int FROM carrier_connections WHERE purpose='api' AND state IN ('ready','active')) AS recorded_api_connections,
    (SELECT count(*)::int FROM tenants WHERE tenant_type<>'internal' AND status='pending') AS pending_accounts,
    (SELECT count(*)::int FROM tenants t WHERE t.tenant_type<>'internal' AND t.status='pending' AND NOT EXISTS (SELECT 1 FROM tenant_kyc_profiles k WHERE k.tenant_id=t.id AND k.status='verified')) AS pending_kyc
+   FROM account_counts
   `);
   if(!r)return null;
   const keys=["open_ports","blocked_ports","missed_scheduled_ports","completed_ports_30d","due_work","dead_letters_30d","recorded_api_connections","pending_accounts","pending_kyc"];
   if(keys.some(k=>!Number.isSafeInteger(r[k])||r[k]<0))return null;
-  return {...Object.fromEntries(keys.map(k=>[k,r[k]])),mean_port_hours_30d:typeof r.mean_port_hours_30d==="string"&&/^\d+\.\d$/.test(r.mean_port_hours_30d)?r.mean_port_hours_30d:null};
+  const accountKeys=["total_accounts","active_accounts","new_accounts_today","new_accounts_yesterday","new_accounts_7d","new_accounts_week","new_accounts_last_week","new_accounts_month","new_accounts_last_month","new_accounts_year"];
+  return {...Object.fromEntries(keys.map(k=>[k,r[k]])),...Object.fromEntries(accountKeys.filter(k=>Number.isSafeInteger(r[k])&&r[k]>=0).map(k=>[k,r[k]])),mean_port_hours_30d:typeof r.mean_port_hours_30d==="string"&&/^\d+\.\d$/.test(r.mean_port_hours_30d)?r.mean_port_hours_30d:null};
  });}catch{return null;}
 }
 export function customerOperationsLines(r){

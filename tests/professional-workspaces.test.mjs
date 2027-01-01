@@ -142,3 +142,26 @@ test("one-question French dictation has no automatic microphone restart or callb
  voice.start();const second=latest;voice.stop();assert.equal(aborts,1);second.onresult({results:[Object.assign([{transcript:"Privé"}],{isFinal:true})]});assert.equal(texts.length,1);
  allowed=false;assert.equal(voice.start(),false);assert.equal(starts,2);
 });
+
+test("targeted director answers one question at a time using actual account counts and no invented acquisition data",async()=>{
+ const data={...source,operations:{...source.operations,total_accounts:9,active_accounts:2,new_accounts_today:1,new_accounts_yesterday:3,new_accounts_month:6}};
+ const answer=q=>answerDirection(q,director,data,moment).join(" ");
+ for(const [q,expected] of [
+  ["Combien d’appels ai-je reçus aujourd’hui ?",/Appels enregistrés.*100/],
+  ["Combien d’appels ont abouti ?",/Appels aboutis.*75/],
+  ["Combien de clients aujourd’hui ?",/Nouveaux comptes clients créés aujourd’hui : 1/],
+  ["Et combien de nouveaux comptes hier ?",/créés hier : 3/],
+  ["Combien de clients au total ?",/total : 9/],
+  ["Combien de clients actifs ?",/actif : 2/],
+  ["Quelle marge ai-je dégagée ?",/Contribution télécom HT.*10/],
+  ["Quel est le reversement payé ?",/payés.*0/],
+  ["Combien de portabilités bloquées ?",/bloquées : 1/],
+  ["Combien de visiteurs ?",/fréquentation/],
+  ["Comment tu t’appelles ?",/assistant de direction/],
+  ["Est-ce que tu m’entends ?",/question m’est bien parvenue/]
+ ]){const result=answer(q);assert.match(result,expected,q);assert.doesNotMatch(result,/Je peux analyser l’activité télécom/);}
+ assert.doesNotMatch(answer("Combien d’appels ?"),/Reversements|Portabilités|Finance/);
+ const {questionRange,fetchQuestionPeriod}=await import("../assets/executive-question-period.js");
+ assert.deepEqual(questionRange("Combien hier ?",Date.parse("2027-01-02T00:05:00Z")),{period:"yesterday",from:"2026-12-31T23:00:00.000Z",to:"2027-01-01T22:59:59.999Z"});
+ let requested;const actual=await fetchQuestionPeriod("Combien d’appels hier ?",director,data,answerDirection,{summary:(from,to,market)=>{requested={from,to,market};return Promise.resolve({...director.assistantStats,calls_total:44})}},Date.parse("2027-01-02T00:05:00Z"));assert.match(actual.join(" "),/hier.*44/);assert.equal(requested.market,"FR");
+});
