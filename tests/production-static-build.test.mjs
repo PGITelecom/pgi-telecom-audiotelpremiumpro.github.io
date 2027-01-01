@@ -211,3 +211,18 @@ test("mobile service worker preserves a network response despite Cache Storage f
  assert.equal(await (await returned).text(),"current cockpit shell");
  returned=null;listeners.fetch({request:{method:"GET",url:"https://site.test/api/v1/platform/executive-workspace",mode:"cors"},respondWith:p=>returned=p});assert.equal(returned,null);
 });
+
+test("Business Live and its growth suite belong to the overview, not the shared mobile header",async()=>{
+ const {runInNewContext}=await import("node:vm");
+ const src=fs.readFileSync("assets/live-finance.js","utf8");
+ const code=src.slice(src.indexOf("function ui()"),src.indexOf("function v()"));
+ const mounted=[],overview={insertAdjacentHTML:(position,html)=>{mounted.push({position,html});}},dummy={};
+ const nodes={"view-overview":overview,"live-jackpot-reset":dummy,"live-jackpot-schedule":dummy,"live-finance-css":dummy,"cockpit-touch-css":dummy};
+ const ctx={$:id=>nodes[id]||null,reset(){},configureResetSchedule(){},document:{getElementById:id=>nodes[id]||null}};
+ runInNewContext(code,ctx);ctx.ui();
+ assert.equal(mounted.length,1);assert.equal(mounted[0].position,"afterbegin");assert.match(mounted[0].html,/id="live-jackpot-card"/);
+ const growth=fs.readFileSync("assets/cockpit-growth-suite.js","utf8");
+ assert.match(growth,/live=\$\("live-jackpot-card"\)/);
+ assert.match(growth,/live\.insertAdjacentElement\("afterend",s\)/);
+ assert.doesNotMatch(code,/\.main \.topbar/);
+});

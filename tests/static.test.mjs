@@ -780,7 +780,9 @@ test("client and staff jackpots are promoted to the top of each dashboard",()=>{
   assert.match(clientLiveFinance,/#client-main \.cp-intro/);
   assert.match(clientLiveFinance,/BUSINESS LIVE/);
   assert.doesNotMatch(clientLiveFinance,/var box=\$\("client-overview"\)/);
-  assert.match(adminLiveFinance,/\.main \.topbar/);
+  assert.match(adminLiveFinance,/\$\("view-overview"\)/);
+  assert.match(adminLiveFinance,/insertAdjacentHTML\("afterbegin"/);
+  assert.doesNotMatch(adminLiveFinance,/\.main \.topbar/);
   assert.match(adminLiveFinance,/BUSINESS LIVE/);
   assert.doesNotMatch(adminLiveFinance,/\.panel\.realtime \.live-stats/);
 });
