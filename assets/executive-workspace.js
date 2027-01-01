@@ -8,6 +8,20 @@ const labels={profit:"Rentabilité",cash:"Trésorerie",disputes:"Litiges",retent
 const displaySource=s=>labels[String(s||"").replace(/^auto_/,"")]||String(s||"").replaceAll("_"," ");
 const priorities={critical:"Critique",high:"Élevée",warning:"Attention",medium:"Moyenne",normal:"Normale",low:"Faible",info:"Information"};
 let snapshot=null,pending=false,lastRead=0,epoch=0,context=null;
+// Optional presentation module: a load or voice failure must never interrupt the
+// existing executive synthesis, customer operations or dashboard refresh.
+let assistantModule=null,assistantLoad=null,assistantCurrent=null;
+function resetDirection(hide=false){
+ assistantCurrent=null;try{if(hide)assistantModule?.clearDirection();else assistantModule?.invalidateDirection();}catch{}
+}
+function updateDirection(root,c,s){
+ if(c?.assistantAuthorized!==true||c.demo){resetDirection(true);return;}
+ assistantCurrent={root,c,s};
+ const drawAssistant=()=>{try{if(assistantCurrent&&assistantModule)assistantModule.renderDirectionAssistant(assistantCurrent.root,assistantCurrent.c,assistantCurrent.s);}catch{}};
+ if(assistantModule){drawAssistant();return;}
+ if(!assistantLoad)assistantLoad=import("./executive-assistant.js").then(m=>{assistantModule=m;drawAssistant();}).catch(()=>{assistantLoad=null;});
+}
+
 const keys=["ca","margin","cash","mrr","clients","ports"];
 const storageKey="pgi-executive-visible-v1";
 function choices(){try{const a=JSON.parse(localStorage.getItem(storageKey));if(Array.isArray(a))return keys.filter(k=>a.includes(k));}catch{}return keys;}
@@ -37,6 +51,7 @@ export function executiveMetrics(c,s){
 function draw(){
  const root=mount();if(!root||!context?.authorized)return;
  root.hidden=false;const s=snapshot,o=s?.operations,j=s?.journal,selected=choices(),metrics=executiveMetrics(context,s);
+ updateDirection(root,context,s);
  $("pgi-exec-context").textContent=context.demo?"Démonstration":("Période : "+context.period+" · "+(context.market||"Tous marchés")+" · synchronisation "+date(context.syncedAt));
  $("pgi-exec-kpis").innerHTML=metrics.filter(x=>selected.includes(x[0])).map(x=>'<div class="pgi-exec-kpi"><span>'+esc(x[1])+'</span><strong>'+esc(x[2])+'</strong><small>'+esc(x[3])+'</small></div>').join("")||"<p>Aucun indicateur sélectionné.</p>";
  const settings=$("pgi-exec-settings");if(!settings.contains(document.activeElement))settings.innerHTML=metrics.map(x=>'<label><input type="checkbox" data-exec-key value="'+esc(x[0])+'" '+(selected.includes(x[0])?"checked":"")+'> '+esc(x[1])+'</label>').join("");
@@ -56,12 +71,15 @@ async function refresh(force=false){
   const base=String(window.PGI_CONFIG?.apiBaseUrl||"").replace(/\/$/,"");
   if(!base)throw Error("API unavailable");
   const res=await fetch(base+"/platform/executive-workspace",{credentials:"include",cache:"no-store",headers:{Accept:"application/json"},signal:AbortSignal.timeout(6000)});
+  if(res.status===401||res.status===403){if(run===epoch&&context){context={...context,assistantAuthorized:false};resetDirection(true);}throw Error("API unavailable");}
   if(!res.ok)throw Error("API unavailable");
   const value=await res.json();if(value.schema_version!=="pgi-executive-workspace/1")throw Error("Invalid response");
   if(run===epoch)snapshot=value;
  }catch{if(run===epoch)snapshot=null;}finally{pending=false;if(run===epoch)draw();}
 }
 export function renderExecutiveWorkspace(c){
- if(!c.authorized){epoch++;snapshot=null;lastRead=0;context=null;const root=$("executive-workspace");if(root){root.hidden=true;for(const id of ["pgi-exec-kpis","pgi-exec-priorities","pgi-exec-jobs","pgi-exec-engines"])$(id).textContent="";}return;}
+ if(!c.authorized){resetDirection(true);epoch++;snapshot=null;lastRead=0;context=null;const root=$("executive-workspace");if(root){root.hidden=true;for(const id of ["pgi-exec-kpis","pgi-exec-priorities","pgi-exec-jobs","pgi-exec-engines"])$(id).textContent="";}return;}
  context=c;draw();refresh();
 }
+
+if(typeof window!=="undefined")window.addEventListener("pgi:executive-stale",()=>resetDirection());

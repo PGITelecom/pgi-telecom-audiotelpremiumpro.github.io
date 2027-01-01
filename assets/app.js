@@ -41,7 +41,7 @@ try{state.eventSource.close();}catch(e){}
 state.eventSource=null;}
 }
 function clearProductionData(){
-if(RUNTIME.mode!=="production")return;allCalls=[];experts=[];carriers=[];state.system=null;state.route=null;state.wholesale=null;state.serverSummary=null;state.previousSummary=null;state.serverAnalytics=null;state.serverReconciliation=null;state.cdrSampleTruncated=false;setProductionLive({});render();}
+if(RUNTIME.mode!=="production")return;allCalls=[];experts=[];carriers=[];state.system=null;state.route=null;state.wholesale=null;state.serverSummary=null;state.ds=null;state.previousSummary=null;state.serverAnalytics=null;state.serverReconciliation=null;state.cdrSampleTruncated=false;setProductionLive({});render();}
 function requireProductionLogin(message){
 if(RUNTIME.mode!=="production")return;state.authUser=null;cockpitProPayload=null;window.dispatchEvent(new Event("pgi:executive-logout"));stopProductionEvents();var logout=$("logout-btn");if(logout)logout.hidden=true;clearProductionData();showLogin(message||"Session requise. Saisissez vos identifiants administrateur.");}
 async function logoutProduction(){
@@ -72,7 +72,7 @@ if(document.hidden){
 state.pendingSync=true;state.pendingSyncMode=mergeSyncMode(state.pendingSyncMode,mode);return;}
 state.syncInFlight=true;var refresh=$("refresh-btn"),syncStarted=performance.now();if(refresh)refresh.disabled=true;try{
 var appBootstrap=await window.PGIDataClient.loadAppBootstrap(window.PGIApi,!!options.forceMeta);state.authUser=appBootstrap&&appBootstrap.user?appBootstrap.user:null;closeLogin();var logout=$("logout-btn");if(logout)logout.hidden=false;var baselineRows=Array.isArray(appBootstrap&&appBootstrap.baselines&&appBootstrap.baselines.data)
-?appBootstrap.baselines.data:[];state.resets=baselineRows.map(function(x){return {at:x.effective_from||x.created_at,scope:x.scope,metric_key:x.metric_key||"all",reason:x.reason||""};});var callBaseline=baselineRows.find(function(x){return ["all","calls"].includes(x.metric_key||"all");});state.baseline=callBaseline?new Date(callBaseline.effective_from||callBaseline.created_at):null;state.wholesale=appBootstrap&&appBootstrap.wholesale?appBootstrap.wholesale:null;syncMarketSelector(state.wholesale);var range=getRange(),windowRange=productionDataRange(),prevRange=comparisonRange(range);var callsPromise=mode==="dashboard"
+?appBootstrap.baselines.data:[];state.resets=baselineRows.map(function(x){return {at:x.effective_from||x.created_at,scope:x.scope,metric_key:x.metric_key||"all",reason:x.reason||""};});var callBaseline=baselineRows.find(function(x){return ["all","calls"].includes(x.metric_key||"all");});state.baseline=callBaseline?new Date(callBaseline.effective_from||callBaseline.created_at):null;state.wholesale=appBootstrap&&appBootstrap.wholesale?appBootstrap.wholesale:null;syncMarketSelector(state.wholesale);var range=getRange(),windowRange=productionDataRange(),prevRange=comparisonRange(range),ds={period:state.period,market:state.market||null,from:range.from.toISOString(),to:range.to.toISOString()};var callsPromise=mode==="dashboard"
 ?Promise.resolve(null)
 :window.PGIDataClient.loadCalls(window.PGIApi,windowRange.from,windowRange.to,state.market,mode==="incremental"?1:4);var payloads=await Promise.all([
 callsPromise,
@@ -86,14 +86,14 @@ var merged=new Map();incoming.concat(allCalls).forEach(function(c){if(!merged.ha
 .slice(0,1000);state.cdrSampleTruncated=state.cdrSampleTruncated||!!sample.truncated||allCalls.length>=1000;}else{
 allCalls=incoming.sort(function(a,b){return b.ts-a.ts;});state.cdrSampleTruncated=!!sample.truncated;}
 }
-state.serverSummary=dashboard.summary||null;state.previousSummary=dashboard.previous_summary||null;state.serverAnalytics=dashboard.analytics?Object.assign({},dashboard.analytics,{voice_intelligence:dashboard.voice_intelligence||null}):null;state.serverReconciliation=dashboard.reconciliation||null;if(state.serverSummary&&Number(state.serverSummary.currency_count||0)===1&&state.serverSummary.currency){
+state.serverSummary=dashboard.summary||null;state.ds=ds;state.previousSummary=dashboard.previous_summary||null;state.serverAnalytics=dashboard.analytics?Object.assign({},dashboard.analytics,{voice_intelligence:dashboard.voice_intelligence||null}):null;state.serverReconciliation=dashboard.reconciliation||null;if(state.serverSummary&&Number(state.serverSummary.currency_count||0)===1&&state.serverSummary.currency){
 state.marketCurrency=String(state.serverSummary.currency);}
 var expertRows=Array.isArray(dashboard.experts&&dashboard.experts.data)?dashboard.experts.data:[];experts=expertRows.map(function(x){return x.display_name;}).filter(Boolean);var networkNames=Array.from(new Set(allCalls.map(function(x){return x.carrier;}).filter(Boolean)));var analyticalCarriers=dashboard.analytics&&Array.isArray(dashboard.analytics.carriers)
 ?dashboard.analytics.carriers.map(function(x){return x.dimension_label;}).filter(Boolean):[];carriers=Array.from(new Set(analyticalCarriers.concat(networkNames)));state.system=dashboard.system||null;state.route=dashboard.route||null;setProductionLive(state.serverSummary||{});state.diagnostics.apiStatus="ok";state.diagnostics.lastSyncMs=Math.max(0,performance.now()-syncStarted);state.lastSyncAt=Date.now();render();try{window.dispatchEvent(new CustomEvent("pgi:dashboard-loaded",{detail:{period:state.period,market:state.market}}));}catch(_e){}
 startProductionEvents();}catch(e){
 if(e&&e.status===401){
 window.PGIDataClient.invalidateAppBootstrap();requireProductionLogin("Session expirée. Identifiez-vous de nouveau.");}else{
-state.diagnostics.apiStatus="error";recordRuntimeError();}
+state.diagnostics.apiStatus="error";dispatchEvent(new Event("pgi:executive-stale"));recordRuntimeError();}
 }finally{
 state.syncInFlight=false;if(refresh)refresh.disabled=false;if(state.pendingSync&&!document.hidden){
 var queuedMode=state.pendingSyncMode||"dashboard";state.pendingSync=false;state.pendingSyncMode="dashboard";setTimeout(function(){syncProductionData({mode:queuedMode});},0);}
@@ -326,7 +326,7 @@ var data=cockpitAnalytics(rows),m=currentAggregate(rows),weekNames=["","Lun","Ma
 return hours.find(function(x){return Number(x.hour)===i;})||{hour:i,calls_total:0};});renderMetricBars("cockpit-hour-bars",fullHours,function(x){return x.calls_total;},function(x){return pad(x.hour)+"h";},function(x,v){return nfmt(v);});var fullDays=Array.from({length:7},function(_,i){
 return days.find(function(x){return Number(x.weekday)===i+1;})||{weekday:i+1,calls_total:0};});renderMetricBars("cockpit-weekday-bars",fullDays,function(x){return x.calls_total;},function(x){return weekNames[x.weekday];},function(x,v){return nfmt(v);});var total=Math.max(1,m.calls),connected=Math.max(0,m.connected),abandoned=Math.max(0,m.abandoned),failed=Math.max(0,m.failed);var p1=connected/total*100,p2=(connected+abandoned)/total*100;var donut=$("cockpit-status-donut");if(donut)donut.style.background="conic-gradient(var(--green) 0 "+p1.toFixed(2)+"%,var(--amber) "+p1.toFixed(2)+"% "+p2.toFixed(2)+"%,var(--red) "+p2.toFixed(2)+"% 100%)";setText("cockpit-status-total",nfmt(m.calls));var legend=$("cockpit-status-legend");if(legend)legend.innerHTML=[
 ["Aboutis",connected,"var(--green)"],["Abandons",abandoned,"var(--amber)"],["Échecs",failed,"var(--red)"]
-].map(function(x){return '<div><i style="--dot:'+x[2]+'"></i><span>'+x[0]+'</span><strong>'+nfmt(x[1])+' • '+nfmt(x[1]/total*100,1)+'%</strong></div>';}).join("");renderMetricBars("cockpit-duration-bars",data.durations||[],function(x){return x.calls_total;},function(x){return x.dimension_label;},function(x,v){return nfmt(v);});renderMetricBars("cockpit-expert-bars",(data.experts||[]).slice(0,7),function(x){return x.expected_payout==null?x.calls_total:x.expected_payout;},function(x){return x.dimension_label;},function(x,v){return x.expected_payout==null?nfmt(x.calls_total)+" appels":money(v);});renderMetricBars("cockpit-carrier-bars",(data.carriers||[]).slice(0,7),function(x){return x.calls_total;},function(x){return x.dimension_label;},function(x,v){return nfmt(v)+" appels";});renderCockpitPro({data:data,m:m,q:currentQuality(rows),currency:state.marketCurrency||"EUR",rows:rows,executive:{authorized:RUNTIME.mode!=="production"||["admin","finance","readonly"].includes(state.authUser?.role),demo:RUNTIME.mode!=="production",fresh:!!state.serverSummary&&state.diagnostics.apiStatus==="ok",metrics:m,currency:state.marketCurrency,market:state.market,period:state.period,syncedAt:state.lastSyncAt}});var sampleNote=$("analytics-sample-note");if(sampleNote){
+].map(function(x){return '<div><i style="--dot:'+x[2]+'"></i><span>'+x[0]+'</span><strong>'+nfmt(x[1])+' • '+nfmt(x[1]/total*100,1)+'%</strong></div>';}).join("");renderMetricBars("cockpit-duration-bars",data.durations||[],function(x){return x.calls_total;},function(x){return x.dimension_label;},function(x,v){return nfmt(v);});renderMetricBars("cockpit-expert-bars",(data.experts||[]).slice(0,7),function(x){return x.expected_payout==null?x.calls_total:x.expected_payout;},function(x){return x.dimension_label;},function(x,v){return x.expected_payout==null?nfmt(x.calls_total)+" appels":money(v);});renderMetricBars("cockpit-carrier-bars",(data.carriers||[]).slice(0,7),function(x){return x.calls_total;},function(x){return x.dimension_label;},function(x,v){return nfmt(v)+" appels";});renderCockpitPro({data:data,m:m,q:currentQuality(rows),currency:state.marketCurrency||"EUR",rows:rows,executive:{authorized:RUNTIME.mode!=="production"||["admin","finance","readonly"].includes(state.authUser?.role),demo:RUNTIME.mode!=="production",fresh:!!state.serverSummary&&state.diagnostics.apiStatus==="ok",metrics:m,currency:state.marketCurrency,market:state.market,period:state.period,syncedAt:state.lastSyncAt,assistantAuthorized:RUNTIME.mode==="production"&&state.authUser?.role==="admin",assistantScope:state.ds&&state.ds.from===getRange().from.toISOString()&&state.ds.to===getRange().to.toISOString()?state.ds:null,assistantStats:state.serverSummary}});var sampleNote=$("analytics-sample-note");if(sampleNote){
 sampleNote.hidden=!state.cdrSampleTruncated;sampleNote.textContent=state.cdrSampleTruncated
 ?"Agrégats serveur exacts. Certains détails CDR restent limités aux 1 000 appels récents."
 :"Les analyses affichées couvrent toute la période sélectionnée.";}
@@ -571,6 +571,7 @@ if(!(options&&options.noScroll))window.scrollTo({top:0,behavior:"smooth"});
 }
 function setPeriod(period){
 if(!["today","7d","week","month","year"].includes(period))return;
+dispatchEvent(new Event("pgi:executive-stale"));
 state.period=period;
 state.custom=null;
 qsa(".period").forEach(function(x){x.classList.toggle("active",x.getAttribute("data-period")===period);});
@@ -597,7 +598,7 @@ setPeriod(b.getAttribute("data-period"));
 $("apply-custom").addEventListener("click",function(){
 var f=$("date-from").value,t=$("date-to").value;if(!f||!t)return;
 var fd=new Date(f+"T00:00:00"),td=new Date(t+"T00:00:00");if(td<fd){var tmp=fd;fd=td;td=tmp;}
-state.period="custom";state.custom={from:fd,to:td};qsa(".period").forEach(function(x){x.classList.remove("active");});saveUiPreferences();refreshData();
+dispatchEvent(new Event("pgi:executive-stale"));state.period="custom";state.custom={from:fd,to:td};qsa(".period").forEach(function(x){x.classList.remove("active");});saveUiPreferences();refreshData();
 });
 $("refresh-btn").addEventListener("click",function(){refreshData({forceMeta:true});});
 window.addEventListener("pgi:command",function(e){executeCommand(e&&e.detail?e.detail.id:null);});
@@ -605,7 +606,7 @@ var mobileOverviewToggle=$("mobile-overview-toggle");
 if(mobileOverviewToggle)mobileOverviewToggle.addEventListener("click",toggleMobileOverview);
 var marketFilter=$("market-filter");
 if(marketFilter)marketFilter.addEventListener("change",function(){
-state.market=marketFilter.value||null;
+dispatchEvent(new Event("pgi:executive-stale"));state.market=marketFilter.value||null;
 if(window.PGIWorkspace)window.PGIWorkspace.saveMarket(state.market);
 syncProductionData({mode:"full"});
 });

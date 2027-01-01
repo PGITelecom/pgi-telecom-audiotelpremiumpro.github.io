@@ -79,3 +79,43 @@ test("customer guidance and exports respect permissions without leaking internal
  assert.equal(customerNextAction({...x,user:{...x.user,email_verified:false}}).anchor,"client-activation-premium");
  assert.equal(customerNextAction({...x,user:{...x.user,permissions:["routing.read"]}}).anchor,"client-routing");
 });
+
+import {buildDirectionReport,answerDirection,createDirectionVoice} from "../assets/executive-assistant.js";
+const stamp="2027-01-01T22:00:00Z",moment=Date.parse(stamp);
+const director={assistantAuthorized:true,demo:false,fresh:true,period:"today",market:"FR",syncedAt:moment,assistantScope:{period:"today",market:"FR",from:"2027-01-01T00:00:00Z",to:"2027-01-01T23:59:59Z"},assistantStats:{calls_total:100,calls_connected:75,calls_abandoned:20,calls_failed:5,billable_minutes:200,asr_percent:75,currency:"EUR",currency_count:1,mixed_currency:false,generated_revenue_ttc:200,estimated_margin_ht:-10,expected_payout_ht:40,confirmed_payout_ht:20,paid_payout_ht:0}};
+const source={schema_version:"pgi-executive-workspace/1",generated_at:stamp,operations:{open_ports:2,blocked_ports:1,missed_scheduled_ports:0,pending_accounts:3,pending_kyc:2,completed_ports_30d:4,mean_port_hours_30d:"12.5",due_work:0,dead_letters_30d:0,recorded_api_connections:1},journal:{recorded_at:stamp,tasks:[{priority:"high",private:"IGNORE"}]},execution_evidence:{jobs:{daily_report:{success:stamp,failed:"2026-12-31T22:00:00Z"}}}};
+test("direction assistant uses verified exact aggregates, separates scope and prioritizes measured issues",()=>{
+ const r=buildDirectionReport(director,source,moment);assert.equal(r.scopeOK,true);assert.match(r.groups.activite.join(" "),/100/);
+ assert.match(r.groups.finance.join(" "),/200/);assert.match(r.groups.finance.join(" "),/Payés : 0/);
+ assert.match(r.groups.clients.join(" "),/Tous marchés/);
+ assert.match(r.groups.priorites.join(" "),/20 % des appels/);
+ assert.match(r.groups.priorites.join(" "),/contribution négative/);
+ assert.match(r.groups.priorites.join(" "),/portabilités bloquées/);
+ assert.doesNotMatch(r.all.join(" "),/IGNORE/);
+ assert.match(r.groups.supervision.join(" "),/Dernier résultat : réussite/);
+ assert.doesNotMatch(answerDirection("Priorités de direction",director,source,moment).join(" "),/Montant des services TTC/);
+ assert.match(answerDirection("Quel est le chiffre d'affaires ?",director,source,moment).join(" "),/200/);
+ assert.match(answerDirection("combien de clients aujourd’hui",director,source,moment).join(" "),/nouveaux clients.*ne sont pas mesurés/);
+ assert.match(answerDirection("chiffre hier",director,source,moment).join(" "),/Choisissez/);
+ assert.match(answerDirection("statut Stripe",director,source,moment).join(" "),/ne figure pas/);
+});
+test("direction assistant refuses other roles, demo, stale data and mixed currencies",()=>{
+ assert.equal(buildDirectionReport({...director,assistantAuthorized:false},source,moment),null);
+ assert.equal(buildDirectionReport({...director,demo:true},source,moment),null);
+ const stale=buildDirectionReport(director,source,moment+151000);assert.equal(stale.scopeOK,false);assert.equal(stale.operational,false);assert.doesNotMatch(stale.groups.finance.join(" "),/200/);
+ const wrong=buildDirectionReport({...director,market:"DE"},source,moment);assert.equal(wrong.scopeOK,false);
+ const mixed=buildDirectionReport({...director,assistantStats:{...director.assistantStats,mixed_currency:true}},source,moment);assert.doesNotMatch(mixed.groups.finance.join(" "),/200/);
+ const missing=buildDirectionReport({...director,assistantStats:{}},null,moment);assert.match(missing.groups.activite.join(" "),/non disponible/);assert.doesNotMatch(missing.groups.activite.join(" "),/Appels enregistrés : 0/);
+});
+test("local French voice can pause, resume, stop, and ignores cancelled callbacks",()=>{
+ const utterances=[],statuses=[];let cancels=0;class U{constructor(t){this.text=t;}};
+ const engine={getVoices:()=>[{lang:"fr-FR",localService:false},{lang:"fr-FR",localService:true}],speak:u=>utterances.push(u),cancel:()=>{cancels++;}};
+ const voice=createDirectionVoice(engine,U,(state,msg)=>statuses.push([state,msg]));
+ voice.play(["Un bilan en euros.","Deuxième partie."]);
+ assert.equal(voice.mode,"playing");assert.equal(utterances[0].voice.localService,true);assert.equal(utterances[0].rate,.85);
+ utterances[0].onboundary({name:"word",charIndex:3});voice.pause();assert.equal(voice.mode,"paused");assert.equal(cancels,1);
+ utterances[0].onend();assert.equal(utterances.length,1);
+ voice.resume();assert.equal(utterances[1].text,"bilan en euros.");
+ utterances[1].onend();assert.equal(utterances[2].text,"Deuxième partie.");voice.stop();utterances[2].onend();assert.equal(voice.mode,"idle");
+ const noLocal=createDirectionVoice({...engine,getVoices:()=>[{lang:"fr-FR",localService:false}]},U);noLocal.play(["Privé"]);assert.equal(noLocal.mode,"idle");assert.equal(utterances.length,3);
+});
