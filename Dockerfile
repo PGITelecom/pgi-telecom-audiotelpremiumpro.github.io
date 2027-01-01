@@ -1,27 +1,12 @@
-FROM node:22-alpine
-
-# Root Dockerfile intentionally mirrors infra/Dockerfile.platform.
-# Railway detects a root Dockerfile automatically for new services, so production
-# does not depend on the legacy railway.json Config-as-Code path.
+FROM node:22-alpine AS build
 WORKDIR /app
-ENV NODE_ENV=production
-
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-
-COPY index.html client.html ambassadeur.html paiement-cb-result.html sitemap.xml manifest.webmanifest service-worker.js robots.txt llms.txt llms-full.txt fa0a7deb5d60bdf1260c8174ad8c71db.txt .nojekyll ./
-COPY site ./site
-COPY assets ./assets
-COPY backend ./backend
-COPY telephony/prelaunch-not-active/arcep-block-planner.mjs telephony/prelaunch-not-active/economics-capacity.mjs telephony/prelaunch-not-active/mgit-evidence.mjs ./telephony/prelaunch-not-active/
-COPY database ./database
-COPY scripts/build-static.mjs scripts/direct-sva-seo-plan.mjs scripts/bootstrap-database.mjs scripts/start-platform.sh ./scripts/
-
-RUN chmod 700 /app/scripts/start-platform.sh && chown -R node:node /app
+COPY . .
+RUN node scripts/build-static.mjs
+FROM node:22-alpine
+WORKDIR /app
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/scripts/lab-qa-server.mjs ./scripts/lab-qa-server.mjs
+COPY --from=build /app/backend/src/vercel-sva-diagnostic.mjs ./backend/src/vercel-sva-diagnostic.mjs
 USER node
-
-ENV PGI_BACKEND_HOST=0.0.0.0
-ENV PGI_STATIC_DIR=/app/dist
 EXPOSE 8080
-
-CMD ["sh","scripts/start-platform.sh"]
+CMD ["node","scripts/lab-qa-server.mjs"]
