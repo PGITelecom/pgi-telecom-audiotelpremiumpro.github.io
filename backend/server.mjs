@@ -57,6 +57,7 @@ import {eligibleExistingCustomerNumbers,preparedExistingCustomerTransitions,prep
 import {directSvaProductionReadiness} from "./src/direct-sva-production-readiness.mjs";
 import {directSvaComplaintPreparatoryOverview} from "./src/direct-sva-complaint-automation.mjs";
 import {runDailyReportCron} from "./src/daily-report.mjs";
+import {diagnosticAvailable,analyzeSvaDiagnostic,validateSvaDiagnostic} from "./src/vercel-sva-diagnostic.mjs";
 import {monthlySettlementIndex,monthlySettlementReport,createMonthlySettlementPdf} from "./src/customer-financial-documents.mjs";
 
 export async function createDefaultBackend({verifySchema}={}){
@@ -78,6 +79,9 @@ export async function createDefaultBackend({verifySchema}={}){
 
 export function createBackend(options={}){
   const config=options.config||loadConfig();
+  const vercelDiagnosticDaily={day:"",count:0};
+  const vercelDiagnosticPerIp=new Map();
+  let vercelDiagnosticCooldownUntil=0;
   const eventBus=options.eventBus||new EventBus();
 
   if(config.mode==="production"&&!options.store){
@@ -334,6 +338,27 @@ export function createBackend(options={}){
         authorizeCron(req,config);
         const result=await trackedExecutiveJob(store,"accounting",()=>refreshExpertAccountingLedger(store,{sub:"system-accounting-cron"}));
         return done(res,metrics,started,"accounting_expert.auto_refresh",200,{ok:true,...result});
+      }
+
+      // Optional, dedicated Vercel diagnostic. Fail closed without budget and key.
+      if(method==="GET"&&pathname==="/api/v1/public/vercel-sva-diagnostic"){
+        return done(res,metrics,started,"public.vercel_sva_diagnostic_status",200,{enabled:diagnosticAvailable()});
+      }
+      if(method==="POST"&&pathname==="/api/v1/public/vercel-sva-diagnostic"){
+        requireSameOriginBrowser(req);
+        if(!diagnosticAvailable())return done(res,metrics,started,"public.vercel_sva_diagnostic",404,{error:{code:"DIAGNOSTIC_DISABLED"}});
+        const body=await readJson(req,1024);
+        validateSvaDiagnostic(body);
+        const now=Date.now(),minute=Math.floor(now/60000),day=new Date(now).toISOString().slice(0,10),ip=clientIp(req,config.trustProxy);
+        if(vercelDiagnosticDaily.day!==day){vercelDiagnosticDaily.day=day;vercelDiagnosticDaily.count=0;}
+        const previous=vercelDiagnosticPerIp.get(ip);
+        if(vercelDiagnosticPerIp.size>1000)for(const [k,v] of vercelDiagnosticPerIp)if(v.minute<minute-2)vercelDiagnosticPerIp.delete(k);
+        const ipCount=previous?.minute===minute?previous.count:0;
+        let localOnly=now<vercelDiagnosticCooldownUntil||vercelDiagnosticDaily.count>=30||ipCount>=2||vercelDiagnosticPerIp.size>=1000;
+        if(!localOnly){vercelDiagnosticDaily.count++;vercelDiagnosticPerIp.set(ip,{minute,count:ipCount+1});}
+        const result=await analyzeSvaDiagnostic(body,localOnly?{env:{}}:{});
+        if(!localOnly&&result.source!=="ia_vercel")vercelDiagnosticCooldownUntil=now+15*60*1000;
+        return done(res,metrics,started,"public.vercel_sva_diagnostic",200,result);
       }
 
       if(method==="GET"&&pathname==="/api/v1/public/referral-program"){
