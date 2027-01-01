@@ -61,6 +61,8 @@ const PUBLIC_EDITORIAL_CACHE_SLUGS=new Set([
   "guide-audiotel-sva"
 ]);
 const PUBLIC_EDITORIAL_CACHE="public, max-age=0, s-maxage=120, stale-while-revalidate=30";
+// Longer cache only at Vercel for identical, release-scoped editorial responses.
+const PUBLIC_EDITORIAL_VERCEL_CACHE="public, s-maxage=300, stale-while-revalidate=30";
 
 const PUBLIC_CSP="default-src 'self'; script-src 'self' 'unsafe-inline' https://*.hs-scripts.com https://*.hs-analytics.net https://*.hubspot.com https://*.usemessages.com https://js-eu1.hs-banner.com https://js-eu1.hscollectedforms.net https://www.googletagmanager.com https://news.google.com/swg/js/v1/publisher.js; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.hubspot.com https://forms-eu1.hsforms.com https://www.google-analytics.com; connect-src 'self' https://*.hubspot.com https://*.hubapi.com https://*.hsforms.com https://forms-eu1.hscollectedforms.net https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com https://news.google.com; frame-src https://*.hubspot.com https://news.google.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests";
 
@@ -226,6 +228,7 @@ export function createStaticSiteHandler(rootDir,{getDirectSvaWebsiteState}={}){
     const clientUi=requestPath==="/client.html"||/^\/distribution-sva\/espace-client(?:\/|$)/i.test(requestPath);
     const cockpitUi=["/cockpit","/cockpit/","/cockpit.html"].includes(requestPath);
     const privateUi=clientUi||cockpitUi;
+    const distributionAsset=isDirectSvaPublicAsset(directSvaPath);
     const editorialHtml=html&&/^\/[a-z0-9-]+\/$/.test(requestPath)&&
       PUBLIC_EDITORIAL_CACHE_SLUGS.has(requestPath.slice(1,-1));
     const staticAsset=!runtimeConfig&&!html&&/\.(?:css|js|png|webp|svg|ico)$/i.test(requestPath);
@@ -233,9 +236,12 @@ export function createStaticSiteHandler(rootDir,{getDirectSvaWebsiteState}={}){
     const versionedAsset=(staticAsset||publicSearchIndex)&&/[?&]v=[A-Za-z0-9._-]{1,32}(?:&|$)/.test(String(req?.url||""));
     res.setHeader("Content-Type",MIME[ext]||"application/octet-stream");
     const serviceWorker=requestPath==="/service-worker.js";
-    if(runtimeConfig||privateUi)res.setHeader("Cache-Control","no-store");
+    if(runtimeConfig||privateUi||distributionAsset)res.setHeader("Cache-Control","no-store");
     else if(serviceWorker)res.setHeader("Cache-Control","no-store, must-revalidate");
-    else if(editorialHtml)res.setHeader("Cache-Control",PUBLIC_EDITORIAL_CACHE);
+    else if(editorialHtml){
+      res.setHeader("Cache-Control",PUBLIC_EDITORIAL_CACHE);
+      res.setHeader("Vercel-CDN-Cache-Control",PUBLIC_EDITORIAL_VERCEL_CACHE);
+    }
     else if(html)res.setHeader("Cache-Control","no-store, must-revalidate");
     // Keep private/dynamic responses uncached. Cache only public static assets at Vercel edge.
     // Vercel requires s-maxage for CDN caching; max-age alone primarily caches browsers.
@@ -250,9 +256,13 @@ export function createStaticSiteHandler(rootDir,{getDirectSvaWebsiteState}={}){
     else if(html)res.setHeader("Content-Security-Policy",PUBLIC_CSP);
     if(privateUi)res.setHeader("X-Robots-Tag","noindex, nofollow, noarchive");
 
-    if(!runtimeConfig&&!privateUi&&!serviceWorker&&(!html||editorialHtml)){
+    // Do not use shared validators for assets gated by a live publication decision.
+    const compressedEditorial=editorialHtml&&stat.size>=1024&&stat.size<=PUBLIC_ENCODING_LIMIT;
+    if(compressedEditorial)res.setHeader("Vary","Accept-Encoding");
+    if(!runtimeConfig&&!privateUi&&!serviceWorker&&!distributionAsset&&(!html||editorialHtml)){
       const {etag,lastModified}=await publicValidators(file,stat);
-      res.setHeader("ETag",etag);
+      // A weak validator may refer to semantically identical br/gzip/identity bytes.
+      res.setHeader("ETag",compressedEditorial?"W/"+etag:etag);
       res.setHeader("Last-Modified",lastModified);
       if(isNotModified(req,etag,stat.mtimeMs)){
         res.writeHead(304);
@@ -280,6 +290,11 @@ export function createStaticSiteHandler(rootDir,{getDirectSvaWebsiteState}={}){
       const visible=state?.publication_authorized===true&&state?.navigation_visible===true;
       const body=visible?prepared.visible:prepared.hidden;
       sendPublicBuffer(req,res,body,{cacheKey:prepared.key+":"+(visible?"visible":"hidden")});
+      return true;
+    }
+    if(compressedEditorial){
+      const body=await fs.promises.readFile(file);
+      sendPublicBuffer(req,res,body,{cacheKey:file+":"+stat.size+":"+stat.mtimeMs});
       return true;
     }
     res.setHeader("Content-Length",String(stat.size));
