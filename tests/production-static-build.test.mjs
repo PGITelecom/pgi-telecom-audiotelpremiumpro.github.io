@@ -91,6 +91,16 @@ test("production static build publishes marketing root and private cockpit",()=>
 
     assert.match(cockpit,/Cockpit \/ PGI Telecom/);
     assert.match(cockpit,/noindex,nofollow,noarchive/);
+    for(const asset of ["app.js","workspace.js","config.js","styles.css","cockpit-touch.css"])
+      assert.ok(cockpit.includes("/assets/"+asset+"?v="+"c".repeat(12)),asset+" must use current release");
+    const worker=fs.readFileSync("dist/service-worker.js","utf8");
+    assert.ok(worker.includes("pgi-v59-cockpit-"+"c".repeat(12)));
+    assert.ok(worker.includes('n(r,"/cockpit.html")'));
+    assert.ok(worker.includes('"/assets/app.js?v='+"c".repeat(12)+'"'));
+    const app=fs.readFileSync("dist/assets/app.js","utf8");
+    assert.ok(app.includes('import("./cockpit-pro.js?v='+"c".repeat(12)+'")'));
+    const executive=fs.readFileSync("dist/assets/executive-workspace.js","utf8");
+    assert.ok(executive.includes('import("./executive-assistant.js?v='+"c".repeat(12)+'")'));
 
     assert.match(legacy,/rel="canonical" href="https:\/\/audiotel-premium-pro\.com\/"/);
     assert.match(robots,/Disallow: \/cockpit/);
@@ -174,4 +184,30 @@ test("production static build publishes marketing root and private cockpit",()=>
   }finally{
     fs.rmSync("dist",{recursive:true,force:true});
   }
+});
+
+test("mobile navigation selects the destination immediately and renders only the latest tap",async()=>{
+ const {runInNewContext}=await import("node:vm");
+ const src=fs.readFileSync("assets/app.js","utf8");
+ const code=src.slice(src.indexOf("function switchView("),src.indexOf("function setPeriod("));
+ const names=["overview","calls","wholesale","accounting","finance"],sections=names.map(name=>({id:"view-"+name,active:false,classList:{toggle(_,value){sections.find(v=>v.id==="view-"+name).active=value;}}}));
+ const buttons=names.map(name=>({getAttribute:()=>name,classList:{toggle(){}}}));
+ let renders=0,title="",next=1;const jobs=new Map(),state={};
+ const ctx={state,titles:Object.fromEntries(names.map(x=>[x,x])),qsa:s=>s===".view"?sections:buttons,setText:(_,value)=>title=value,saveUiPreferences(){},window:{scrollTo(){}},clearTimeout:id=>jobs.delete(id),setTimeout:fn=>{let id=next++;jobs.set(id,fn);return id;},render:()=>renders++};
+ runInNewContext(code,ctx);
+ for(const name of names){ctx.switchView(name);assert.equal(sections.filter(v=>v.active).length,1);assert.equal(sections.find(v=>v.active).id,"view-"+name);assert.equal(title,name);}
+ assert.equal(renders,0);assert.equal(jobs.size,1);[...jobs.values()][0]();assert.equal(renders,1);assert.equal(state.activeView,"finance");
+});
+
+test("mobile service worker preserves a network response despite Cache Storage failure",async()=>{
+ const {runInNewContext}=await import("node:vm");
+ const src=fs.readFileSync("service-worker.js","utf8"),listeners={};let fail=false;
+ const response=new Response("current script",{status:200}),cache={put:async()=>{throw Error("quota");},match:async r=>r==="/cockpit.html"?new Response("current cockpit shell"):undefined};
+ const context={registration:{scope:"https://site.test/cockpit"},location:{origin:"https://site.test"},self:{addEventListener:(name,fn)=>listeners[name]=fn},fetch:async()=>{if(fail)throw Error("offline");return response;},caches:{open:async()=>cache},Response,URL};
+ runInNewContext(src,context);let returned;
+ listeners.fetch({request:{method:"GET",url:"https://site.test/assets/app.js",mode:"cors"},respondWith:p=>returned=p});
+ assert.equal(await (await returned).text(),"current script");
+ fail=true;listeners.fetch({request:{method:"GET",url:"https://site.test/cockpit",mode:"navigate"},respondWith:p=>returned=p});
+ assert.equal(await (await returned).text(),"current cockpit shell");
+ returned=null;listeners.fetch({request:{method:"GET",url:"https://site.test/api/v1/platform/executive-workspace",mode:"cors"},respondWith:p=>returned=p});assert.equal(returned,null);
 });

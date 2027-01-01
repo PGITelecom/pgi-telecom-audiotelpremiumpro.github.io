@@ -25,3 +25,10 @@
  .mobile-nav{display:grid;position:fixed;inset:auto 0 0!important;z-index:40;grid-template-columns:repeat(5,1fr);background:#101620;padding:8px 6px calc(8px + env(safe-area-inset-bottom))}
  .mobile-nav button{min-height:44px}
 }
+
+/* Keep the mobile navigation above decorative cards. Native dialogs remain in their top layer. */
+.mobile-nav{z-index:60;pointer-events:auto}
+.mobile-nav button{touch-action:manipulation;pointer-events:auto;cursor:pointer}
+.mobile-nav button.active{background:#47515c!important;color:#fff!important}
+.mobile-nav button:active{background:#52616e!important;color:#fff!important}
+.mobile-nav button:focus-visible{outline:2px solid #e7c592;outline-offset:1px}

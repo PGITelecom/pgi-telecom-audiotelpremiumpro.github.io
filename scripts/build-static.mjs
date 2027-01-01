@@ -213,7 +213,22 @@ fs.copyFileSync(path.join(dist,"llms.txt"),path.join(dist,"ai.txt"));
 
 // The customer-facing site owns the production root. Keep the staff cockpit on a
 // dedicated, non-indexed URL instead of exposing it as the homepage.
-fs.copyFileSync(path.join(root,"index.html"),path.join(dist,"cockpit.html"));
+// Release-specific shell assets prevent stale browser/PWA scripts from mixing
+// with current cockpit markup. This never changes the marketing or client shell.
+const cockpitPath=path.join(dist,"cockpit.html");
+const cockpitHtml=fs.readFileSync(path.join(root,"index.html"),"utf8")
+  .replace(/((?:src|href)=")(assets\/[^"]+\.(?:js|css))(")/gi,(_all,prefix,url,suffix)=>prefix+"/"+url+"?v="+publicAssetVersion+suffix)
+  .replace("</head>",'<link id="cockpit-touch-css" rel="stylesheet" href="/assets/cockpit-touch.css?v='+publicAssetVersion+'">\n</head>');
+fs.writeFileSync(cockpitPath,cockpitHtml);
+for(const file of ["assets/app.js","assets/cockpit-pro.js","assets/executive-workspace.js"]){
+  const target=path.join(dist,file);
+  const bytes=fs.readFileSync(target,"utf8").replace(/(import\("\.\/[a-zA-Z0-9._-]+\.js)("\))/g,(_all,prefix,suffix)=>prefix+"?v="+publicAssetVersion+suffix);
+  fs.writeFileSync(target,bytes);
+}
+const shellWorkerPath=path.join(dist,"service-worker.js");
+const shellWorker=fs.readFileSync(shellWorkerPath,"utf8").replace("pgi-v59-cockpit-release","pgi-v59-cockpit-"+publicAssetVersion)
+    .replace(/S=\[[^\]]+\]/,"S="+JSON.stringify(["/cockpit.html","client.html","assets/client-portal.css","assets/client-admin-theme.css","assets/audiotel-brand-icon-v33.png","assets/audiotel-brand-logo-v33.png",...new Set([...cockpitHtml.matchAll(/(?:src|href)="(\/assets\/[^"]+\.(?:js|css)\?v=[^"]+)"/g)].map(x=>x[1]))]));
+fs.writeFileSync(shellWorkerPath,shellWorker);
 
 const internalLinkGraph=Object.freeze({
   home:[

@@ -82,4 +82,4 @@ export function renderExecutiveWorkspace(c){
  context=c;draw();refresh();
 }
 
-if(typeof window!=="undefined")window.addEventListener("pgi:executive-stale",()=>resetDirection());
+if(typeof window!=="undefined")window.addEventListener("pgi:dir-stale",()=>resetDirection());
