@@ -125,10 +125,10 @@ export function createBackend(options={}){
 
     try{
       metrics.requests++;
-      rateLimit(req,config,rateBuckets,metrics);
       const url=new URL(req.url||"/","http://localhost");
       const pathname=url.pathname;
       const method=(req.method||"GET").toUpperCase();
+      rateLimit(req,config,rateBuckets,metrics,pathname,method);
       routeClassRateLimit(req,config,classRateBuckets,metrics,pathname,method);
       let match=null;
 
@@ -2837,6 +2837,15 @@ export function createBackend(options={}){
           routine:error?.routine?String(error.routine).slice(0,120):null
         })+"\n");
       }
+      if(status===429&&error?.retryAfter){
+        res.setHeader("Retry-After",String(error.retryAfter));
+      }
+      if(status===429&&error?.code==="RATE_LIMITED"&&error?.rateScope==="document"
+        &&/text\/html/i.test(String(req.headers.accept||""))){
+        const body='<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Veuillez patienter</title></head><body style="font:1rem system-ui,sans-serif;max-width:36rem;margin:4rem auto;padding:1rem"><h1>Veuillez patienter un instant</h1><p>Trop de requêtes simultanées. Réessayez dans quelques secondes.</p><p><a href="/">Revenir à l’accueil</a></p></body></html>';
+        res.writeHead(429,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'","Content-Length":Buffer.byteLength(body)});
+        return res.end(String(req.method||"GET").toUpperCase()==="HEAD"?undefined:body);
+      }
       problemJson(res,error,requestId);
     }
   });
@@ -3271,8 +3280,14 @@ function publicActor(a){return {id:a.sub,role:a.role,name:a.name,expert_id:a.exp
 function publicCustomerActor(a,context){
   return {id:a.sub,role:context.customer_role,name:context.display_name||a.name,email:context.email,email_verified:context.email_verified===true,permissions:customerPermissions(context),tenant:{id:context.tenant_public_id,name:context.tenant_name,status:context.tenant_status,currency:context.default_currency,country_code:context.country_code}};
 }
-function rateLimit(req,config,buckets,metrics){
-  const key=clientIp(req,config.trustProxy);
+function rateLimit(req,config,buckets,metrics,pathname,method){
+  // Static navigation, assets and API requests must not exhaust each other's
+  // budgets on a shared IP. API and all writes keep the original limit;
+  // auth, heavy reads and write-class guards remain independent and unchanged.
+  const staticRead=Boolean(config.staticDir)&&(method==="GET"||method==="HEAD")
+    &&pathname!=="/metrics"&&!pathname.startsWith("/api/");
+  const scope=staticRead?(/\.(?:css|js|png|webp|svg|ico|json|xml|txt|webmanifest)$/i.test(pathname)?"asset":"document"):"api";
+  const key=clientIp(req,config.trustProxy)+"|"+scope;
   const minute=Math.floor(Date.now()/60000);
   const current=buckets.get(key);
   if(!current||current.minute!==minute)buckets.set(key,{minute,count:1});
@@ -3280,7 +3295,9 @@ function rateLimit(req,config,buckets,metrics){
     current.count++;
     if(current.count>config.rateLimitPerMinute){
       metrics.rateLimited++;
-      const e=new Error("Rate limit exceeded");e.status=429;e.code="RATE_LIMITED";throw e;
+      bump(metrics.rateLimitedByClass,scope);
+      const e=new Error("Rate limit exceeded");e.status=429;e.code="RATE_LIMITED";
+      e.rateScope=scope;e.retryAfter=Math.max(1,Math.ceil(((minute+1)*60000-Date.now())/1000));throw e;
     }
   }
   if(buckets.size>5000&&Math.random()<.01){

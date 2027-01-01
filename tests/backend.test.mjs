@@ -121,6 +121,37 @@ test("traceparent is propagated with the same trace id",async()=>{
   });
 });
 
+test("static assets and navigation cannot consume the API rate budget",async()=>{
+  const {mkdtemp,writeFile,mkdir,rm}=await import("node:fs/promises");
+  const {tmpdir}=await import("node:os");
+  const {join}=await import("node:path");
+  const dir=await mkdtemp(join(tmpdir(),"pgi-rate-"));
+  await writeFile(join(dir,"index.html"),"<!doctype html><title>PGI test</title>");
+  await mkdir(join(dir,"assets"));await writeFile(join(dir,"assets","test.js"),"// test");
+  const app=createBackend({config:config({staticDir:dir,rateLimitPerMinute:3,trustProxy:true})});
+  const address=await app.listen(),base=`http://127.0.0.1:${address.port}`;
+  const headers={"X-Forwarded-For":"203.0.113.42"};
+  try{
+    for(let i=0;i<3;i++)assert.equal((await fetch(base+"/assets/test.js",{headers})).status,200);
+    let r=await fetch(base+"/assets/test.js",{headers});assert.equal(r.status,429);
+    assert.equal((await r.json()).error.code,"RATE_LIMITED");
+    assert.ok(Number(r.headers.get("retry-after"))>=1);
+    for(let i=0;i<3;i++)assert.equal((await fetch(base+"/",{headers})).status,200);
+    r=await fetch(base+"/",{headers:{...headers,Accept:"text/html"}});assert.equal(r.status,429);
+    assert.match(r.headers.get("content-type"),/^text\/html/);
+    assert.equal(r.headers.get("cache-control"),"no-store");
+    assert.match(await r.text(),/Veuillez patienter/);
+    for(let i=0;i<3;i++)assert.equal((await fetch(base+"/api/v1/health",{headers})).status,200);
+    r=await fetch(base+"/api/v1/health",{headers});assert.equal(r.status,429);
+    assert.equal((await r.json()).error.code,"RATE_LIMITED");
+    const other={"X-Forwarded-For":"203.0.113.43"};
+    for(let i=0;i<3;i++)assert.equal((await fetch(base+"/api/v1/health",{headers:other})).status,200);
+    r=await fetch(base+"/api/v1/health",{headers:other});assert.equal(r.status,429);
+    r=await fetch(base+"/",{headers:other});assert.equal(r.status,200);
+    r=await fetch(base+"/assets/test.js",{headers:other});assert.equal(r.status,200);
+  }finally{await app.close();await rm(dir,{recursive:true,force:true});}
+});
+
 test("heavy control-plane reads have an independent saturation guard",async()=>{
   const app=createBackend({config:config({heavyReadRateLimitPerMinute:2,rateLimitPerMinute:10000})});
   const address=await app.listen(),base=`http://127.0.0.1:${address.port}`;
