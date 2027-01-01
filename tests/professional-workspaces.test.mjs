@@ -117,5 +117,15 @@ test("local French voice can pause, resume, stop, and ignores cancelled callback
  utterances[0].onend();assert.equal(utterances.length,1);
  voice.resume();assert.equal(utterances[1].text,"bilan en euros.");
  utterances[1].onend();assert.equal(utterances[2].text,"Deuxième partie.");voice.stop();utterances[2].onend();assert.equal(voice.mode,"idle");
- const noLocal=createDirectionVoice({...engine,getVoices:()=>[{lang:"fr-FR",localService:false}]},U);noLocal.play(["Privé"]);assert.equal(noLocal.mode,"idle");assert.equal(utterances.length,3);
+ const noLocal=createDirectionVoice({...engine,getVoices:()=>[{lang:"fr-FR",localService:false}]},U);noLocal.play(["Privé"]);assert.equal(noLocal.mode,"unavailable");assert.equal(utterances.length,3);noLocal.playSystem();assert.equal(utterances.length,4);assert.equal(utterances[3].voice.localService,false);noLocal.stop();
+});
+
+test("delayed Android voice inventory is awaited and a cancelled request cannot send private text",()=>{
+ let inventory=[],changed=null;const spoken=[];class U{constructor(t){this.text=t;}}
+ const engine={getVoices:()=>inventory,speak:u=>spoken.push(u),cancel(){},addEventListener:(name,fn)=>{changed=fn;},removeEventListener:(name,fn)=>{if(changed===fn)changed=null;}};
+ const voice=createDirectionVoice(engine,U);voice.play(["Données privées"]);
+ assert.equal(voice.mode,"loading");assert.equal(spoken.length,0);
+ inventory=[{lang:"fr_FR",localService:true}];changed();assert.equal(voice.mode,"playing");assert.equal(spoken[0].lang,"fr-FR");voice.stop();
+ inventory=[];voice.play(["Ne doit pas être lu"]);const late=changed;voice.stop();inventory=[{lang:"fr-FR",localService:true}];late();assert.equal(spoken.length,1);assert.equal(changed,null);
+ const remote=createDirectionVoice({...engine,getVoices:()=>[{lang:"en-US",localService:true},{lang:"fr-FR",localService:false}]},U);remote.play(["Privé"]);assert.equal(remote.mode,"unavailable");remote.stop();remote.playSystem();assert.equal(spoken.length,1);
 });

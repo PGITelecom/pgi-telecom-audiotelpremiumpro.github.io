@@ -78,28 +78,47 @@ export function answerDirection(question,c,s,now=Date.now()){
   return [report.head,...selected.flatMap(k=>[report.titles[k]+".",...report.groups[k]])];
 }
 export function createDirectionVoice(engine,Utterance,onStatus=()=>{}){
-  let job=null,run=0,mode="idle";
+  let job=null,pending=null,run=0,mode="idle",timer=null,listener=null;
   const status=(state,message)=>{mode=state;onStatus(state,message);};
-  const stop=(message="Lecture arrêtée.")=>{const own=!!job;job=null;++run;if(own)try{engine.cancel();}catch{}status("idle",message);};
+  const voices=()=>{try{return engine?.getVoices()||[];}catch{return [];}};
+  const fr=v=>/^fr(?:[-_]|$)/i.test(String(v?.lang));
+  const select=(list,local)=>list.find(v=>(!local||v.localService===true)&&/^fr[-_]fr$/i.test(v.lang))||list.find(v=>(!local||v.localService===true)&&fr(v));
+  const clearWait=()=>{clearTimeout(timer);timer=null;if(listener){engine?.removeEventListener?.("voiceschanged",listener);listener=null;}};
+  const stop=(message="Lecture arrêtée.")=>{const own=!!job;job=null;pending=null;++run;clearWait();if(own)try{engine.cancel();}catch{}status("idle",message);};
   function next(){
     if(!job)return;
     const j=job;if(j.index>=j.parts.length){job=null;status("idle","Lecture terminée.");return;}
-    const r=++run,base=j.offset,u=new Utterance(j.parts[j.index].slice(base));u.voice=j.voice;u.lang=j.voice.lang;u.rate=.85;
+    const r=++run,base=j.offset,u=new Utterance(j.parts[j.index].slice(base));if(j.voice)u.voice=j.voice;u.lang=String(j.voice?.lang||"fr-FR").replace(/_/g,"-");u.rate=.85;
     const current=()=>run===r&&job===j&&mode==="playing";
     u.onboundary=e=>{if(current()&&e.name==="word"&&Number.isInteger(e.charIndex)&&e.charIndex>=0&&e.charIndex<j.parts[j.index].length-base)j.mark=Math.max(j.mark,base+e.charIndex);};
     u.onend=()=>{if(current()){j.index++;j.offset=j.mark=0;next();}};
-    u.onerror=()=>{if(current())stop("Lecture interrompue.");};
+    u.onerror=()=>{if(current())stop("Lecture interrompue. Vérifiez la synthèse vocale du téléphone.");};
     try{engine.speak(u);}catch{if(current())stop("Lecture interrompue.");}
   }
+  function start(parts,voice){
+    clearWait();pending=null;job={voice,parts,index:0,mark:0,offset:0};status("playing","Lecture en cours.");next();
+  }
+  function unavailable(parts){
+    clearWait();pending=parts;status("unavailable","Aucune voix française hors connexion détectée. Vous pouvez utiliser la voix du téléphone ci-dessous.");
+  }
+  // Ask the browser to initialize the list before the first tap.
+  voices();
   return {
     play(parts){
       stop();if(!engine||!Utterance)return status("idle","Synthèse vocale non prise en charge.");
-      let voices=[];try{voices=engine.getVoices();}catch{}
-      const voice=voices.find(v=>v.localService&&String(v.lang).toLowerCase()==="fr-fr")||voices.find(v=>v.localService&&/^fr(?:-|$)/i.test(v.lang));
-      if(!voice)return status("idle","Voix française locale indisponible. Le bilan reste lisible.");
       const cleaned=parts.filter(p=>typeof p==="string"&&p.trim()).map(p=>p.replace(/€/g," euros").replace(/%/g," pour cent").replace(/\bTTC\b/g,"toutes taxes comprises").replace(/\bHT\b/g,"hors taxes"));
       if(!cleaned.length)return status("idle","Aucun bilan à lire.");
-      job={voice,parts:cleaned,index:0,mark:0,offset:0};status("playing","Lecture en cours.");next();
+      const list=voices(),local=select(list,true);if(local){start(cleaned,local);return;}
+      if(list.length){unavailable(cleaned);return;}
+      // Android browsers may populate the voice list asynchronously.
+      const request=++run,deadline=Date.now()+2200;
+      const check=()=>{if(request!==run||mode!=="loading")return;const available=voices(),found=select(available,true);if(found){start(cleaned,found);return;}if(Date.now()>=deadline){unavailable(cleaned);return;}clearTimeout(timer);timer=setTimeout(check,200);};
+      status("loading","Recherche de la voix française…");listener=check;engine.addEventListener?.("voiceschanged",listener);check();
+    },
+    playSystem(){
+      if(mode!=="unavailable"||!pending)return;
+      // The separate, explicit user action is required before any nonlocal/default voice may receive financial text.
+      const parts=pending,list=voices();start(parts,select(list,true)||select(list,false)||null);
     },
     pause(){if(mode!=="playing"||!job)return;++run;job.offset=job.mark;try{engine.cancel();}catch{}status("paused","Lecture en pause.");},
     resume(){if(mode!=="paused"||!job)return;status("playing","Lecture en cours.");next();},
@@ -137,10 +156,13 @@ function mount(root){
   const listen=makeButton("Écouter le bilan complet",()=>{const r=buildDirectionReport(current,record);if(r)voice.play(r.all);});
   const listenAnswer=makeButton("Écouter la réponse",()=>{if(current&&lastAnswer.length)voice.play(lastAnswer);});listenAnswer.disabled=true;
   const pause=makeButton("Pause",()=>voice.pause()),resume=makeButton("Reprendre",()=>voice.resume()),stop=makeButton("Arrêter",()=>voice.stop());pause.disabled=resume.disabled=stop.disabled=true;
-  voice=createDirectionVoice(window.speechSynthesis,window.SpeechSynthesisUtterance,(state,msg)=>{vStatus.textContent=msg;pause.disabled=state!=="playing";resume.disabled=state!=="paused";stop.disabled=state==="idle";});
+  const fallback=el("div",null,"pgi-direction-voice-fallback");fallback.hidden=true;
+  const system=makeButton("Utiliser la voix française du téléphone",()=>{if(current)voice.playSystem();});
+  fallback.append(el("p","La voix du téléphone peut utiliser un service de synthèse en ligne. En choisissant cette option, vous autorisez la lecture du bilan par ce service, sans crédit IA Vercel."),system);
+  voice=createDirectionVoice(window.speechSynthesis,window.SpeechSynthesisUtterance,(state,msg)=>{vStatus.textContent=msg;pause.disabled=state!=="playing";resume.disabled=state!=="paused";stop.disabled=state==="idle";fallback.hidden=state!=="unavailable";});
   controls.append(listen,listenAnswer,pause,resume,stop);
   const details=el("details");details.append(el("summary","Lire le bilan complet"));const transcript=el("div");details.append(transcript);
-  voiceSection.append(controls,vStatus,details);
+  voiceSection.append(controls,vStatus,fallback,details);
   box.append(period,status,shortcuts,form,chat,clear,voiceSection);
   root.querySelector(".pgi-exec-grid")?.after(box);
   panel={box,status,period,chat,input,transcript,listenAnswer,listen,ask};
