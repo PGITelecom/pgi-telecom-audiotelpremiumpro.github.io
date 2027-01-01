@@ -101,7 +101,7 @@ if(radio){radio.checked=true;syncType();saveDraft()}
 }));
 form.addEventListener("input",saveDraft);
 form.addEventListener("change",saveDraft);
-async function captureLead(i){try{const r=await fetch("/api/v1/public/hubspot/lead",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",keepalive:true,body:JSON.stringify({...i,page_uri:location.href.split("#")[0],page_name:document.title})}),data=await r.json().catch(()=>({}));if(r.ok&&data.accepted===true)window.PGIAnalytics?.track("generate_lead");return {ok:r.ok,data}}catch(_e){return null}}
+async function captureLead(i){try{const r=await fetch("/api/v1/public/hubspot/lead",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",keepalive:true,body:JSON.stringify({...i,page_uri:location.href.split("#")[0],page_name:document.title})}),data=await r.json().catch(()=>({}));if(r.ok&&data.accepted===true)window.PGIAnalytics?.track("generate_lead",data);return {ok:r.ok,data}}catch(_e){return null}}
 form.addEventListener("submit",async e=>{
 e.preventDefault();
 const type=selectedType();
@@ -124,4 +124,4 @@ const box=document.getElementById("simulateur");
 if(!box)return;
 const head=box.querySelector(".hero-savings-head");
 if(head&&!head.querySelector(".public-demo-badge"))head.insertAdjacentHTML("beforeend",'<span class="public-demo-badge">SIMULATION · NON CONTRACTUELLE</span>');
-})();;
+})();

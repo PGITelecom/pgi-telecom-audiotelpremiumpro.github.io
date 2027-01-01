@@ -218,22 +218,80 @@ function clean(name,params){
   return out;
 }
 function send(name,params){window.gtag("event",name,{...params,pgi_business_unit:"audiotel_platform"})}
+
+// First-party session experiment; uses existing consent and GA4 only.
+const PORT_AB_KEY="pgi_portab_cta_ab_v1",PORT_AB_MAX_AGE=4*60*60*1000;
+const PORT_AB_COPY={a:"Déjà un numéro surtaxé ? Demander ma portabilité",b:"Optimisez vos reversements : étudiez votre portabilité"};
+let portAbAnchor=null,portAbObserver=null,portAbClick=null;
+function portAbAllowed(){return publicPage&&navigator.globalPrivacyControl!==true&&read()==="accepted"}
+function portAbState(){
+  if(!portAbAllowed())return null;
+  try{
+    const x=JSON.parse(sessionStorage.getItem(PORT_AB_KEY)||"null"),age=Date.now()-Number(x?.at);
+    return x&&["a","b"].includes(x.variant)&&Number.isFinite(age)&&age>=0&&age<PORT_AB_MAX_AGE?x:null;
+  }catch(_e){return null}
+}
+function portAbSave(x){try{sessionStorage.setItem(PORT_AB_KEY,JSON.stringify(x));return true}catch(_e){return false}}
+function portAbEvent(stage){
+  const x=portAbState();
+  if(!x||!["view","click","request"].includes(stage)||x[stage]===true)return false;
+  if(stage!=="view"&&x.view!==true)return false;
+  x[stage]=true;
+  if(!portAbSave(x))return false;
+  // Fixed, low-cardinality names are visible in GA4 Events with no custom dimension.
+  try{send("pgi_portab_v1_"+x.variant+"_"+stage,{})}catch(_e){return false}
+  return true;
+}
+function portAbStop(){
+  if(portAbObserver){portAbObserver.disconnect();portAbObserver=null}
+  if(portAbAnchor){
+    if(portAbClick)portAbAnchor.removeEventListener("click",portAbClick);
+    portAbAnchor.textContent=PORT_AB_COPY.a;
+    portAbAnchor=null;portAbClick=null;
+  }
+  try{sessionStorage.removeItem(PORT_AB_KEY)}catch(_e){}
+}
+function portAbStart(){
+  if(!portAbAllowed()||!["/","/index.html","/site/","/site/index.html"].includes(path)||portAbAnchor)return;
+  const anchor=document.querySelector("a.hero-portability-cta");
+  if(!anchor||!window.IntersectionObserver||!window.crypto?.getRandomValues)return;
+  let x=portAbState();
+  if(!x){
+    const random=new Uint8Array(1);window.crypto.getRandomValues(random);
+    x={variant:random[0]%2===0?"a":"b",at:Date.now(),view:false,click:false,request:false};
+    if(!portAbSave(x))return;
+  }
+  // Existing link, styles, form, SEO source and alternative CTAs stay unchanged.
+  portAbAnchor=anchor;anchor.textContent=PORT_AB_COPY[x.variant];
+  portAbClick=()=>{portAbEvent("view");portAbEvent("click")};
+  anchor.addEventListener("click",portAbClick);
+  portAbObserver=new IntersectionObserver(entries=>{
+    if(entries.some(e=>e.isIntersecting&&e.intersectionRatio>=0.5)){portAbEvent("view");portAbObserver?.disconnect()}
+  },{threshold:0.5});
+  portAbObserver.observe(anchor);
+}
+function portAbConfirm(intent,result){
+  // Count a new portability dossier only after the actual backend confirmed creation.
+  if(path.replace(/\/+$/,"")!=="/demande-ouverture"||intent?.service_intent!=="portability"||result?.accepted!==true||result?.dossier_created!==true)return;
+  portAbEvent("request");
+}
+
 function track(name,params={}){
   if(privatePage||directDistributionPage)return false;
   const withContext=["generate_lead","sign_up","qualify_lead","working_lead","close_convert_lead","email_verification_required"].includes(name)?{...leadContext(),...params}:params;
   const safe=clean(name,withContext);if(!safe)return false;
   const choice=read();
-  if(choice==="accepted"){send(name,safe);return true}
+  if(choice==="accepted"){send(name,safe);if(name==="generate_lead")try{portAbConfirm(withContext,params)}catch(_e){};return true}
   if(choice===null&&pending.length<20)pending.push([name,safe]);
   return false;
 }
 function flush(){if(pendingUser){identify(pendingUser);pendingUser=null}while(pending.length){const x=pending.shift();send(x[0],x[1])}}
-function reject(){updateConsent(false);pending.length=0;pendingUser=null;window._hsq=window._hsq||[];window._hsq.push(["doNotTrack"]);clearCookies()}
+function reject(){portAbStop();updateConsent(false);pending.length=0;pendingUser=null;window._hsq=window._hsq||[];window._hsq.push(["doNotTrack"]);clearCookies()}
 function accept(){
   if(navigator.globalPrivacyControl===true){write("rejected");reject();return false}
   write("accepted");updateConsent(true);
   window._hsq=window._hsq||[];window._hsq.push(["doNotTrack",{track:true}]);
-  loadGa4();loadGtm();loadHubSpot();flush();return true;
+  loadGa4();loadGtm();loadHubSpot();flush();try{portAbStart()}catch(_e){portAbStop()}return true;
 }
 function contentIdForLink(link){
   const raw=String(link?.getAttribute("href")||"").trim();
