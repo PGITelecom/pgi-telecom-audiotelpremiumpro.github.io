@@ -62,3 +62,30 @@ footer .footer-legal{justify-content:center;margin-top:20px;padding-top:18px;bor
 /* homepage-brand-prominence-v148 */
 .home-page .brand-full img{width:276px;max-height:72px}
 @media(max-width:680px){.home-page .header-inner{min-height:78px}.home-page .brand-full img{width:178px;max-height:54px}}
+
+/* Diagnostic IA V. : mêmes teintes bronze, or et ivoire, périmètre strict. */
+#vercel-sva-diagnostic[hidden],#vd-result[hidden]{display:none!important}
+#vercel-sva-diagnostic{margin:24px auto 0;max-width:1120px;padding:clamp(20px,3vw,34px);border:2px solid #795638;border-radius:22px;background:linear-gradient(145deg,#39271e,#251913);box-shadow:0 12px 32px rgba(0,0,0,.24);gap:20px}
+#vercel-sva-diagnostic .hero-savings-head{gap:10px;border:0;padding:0}
+#vercel-sva-diagnostic .vd-kicker{display:flex;align-items:center;flex-wrap:wrap;gap:10px;font-size:12px;letter-spacing:.11em;color:#e8c89b}
+#vercel-sva-diagnostic .vd-badge{display:inline-flex;align-items:center;padding:5px 10px;border-radius:8px;background:#e8bd80;color:#382216;font-size:12px;letter-spacing:.04em;font-weight:850}
+#vercel-sva-diagnostic .hero-savings-head>strong{font-size:clamp(22px,3vw,30px);line-height:1.16}
+#vercel-sva-diagnostic .vd-intro{margin:0;color:#e0cfc0;line-height:1.6;font-size:15px;max-width:78ch}
+#vercel-sva-form{display:grid;min-width:0;gap:18px;margin:0}
+#vercel-sva-form .hero-savings-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+#vercel-sva-form .field{display:grid;min-width:0;gap:7px}
+#vercel-sva-form .field label{font-size:13px;font-weight:700;color:#f1ddc6;line-height:1.35}
+#vercel-sva-form .field input,#vercel-sva-form .field select{box-sizing:border-box;width:100%;min-width:0;min-height:48px;padding:10px 13px;border:2px solid #886548;border-radius:11px;background:#211813;color:#fff4e8;font:inherit;font-size:16px;box-shadow:none;color-scheme:dark}
+#vercel-sva-form .field input:focus,#vercel-sva-form .field select:focus,#vd-consent:focus-visible{outline:2px solid #edc58e;outline-offset:3px;border-color:#edc58e}
+#vercel-sva-form .hero-savings-note{font-size:13px;color:#d4beae;line-height:1.55}
+#vercel-sva-form .vd-consent{display:flex;align-items:flex-start;gap:12px;padding:14px 15px;border:1px solid #795638;background:#302219;border-radius:12px;color:#f6e8d8;font-size:14px;line-height:1.5;cursor:pointer}
+#vd-consent{flex:0 0 20px;width:20px;height:20px;margin:1px 0 0;accent-color:#e8bd80}
+#vercel-sva-form .vd-privacy{font-size:12px;color:#d8bfaa;margin-top:-7px;line-height:1.5}
+#vercel-sva-form .vd-privacy summary{cursor:pointer;color:#e8c89b;font-weight:700;max-width:max-content}
+#vercel-sva-form .vd-privacy p{margin:8px 0 0;color:#d4beae}
+#vercel-sva-form .vd-privacy a{color:#f1cf9f;text-decoration:underline}
+#vercel-sva-form .vd-actions{display:flex;justify-content:flex-start}
+#vd-button{min-height:49px;max-width:100%;border:1px solid #c79759;border-radius:12px;padding:12px 24px;font-size:16px;font-weight:850;box-shadow:0 5px 15px rgba(0,0,0,.2)}
+#vd-result:not([hidden]){display:grid;gap:12px;padding:18px;border:1px solid #795638;border-radius:14px;background:#302219;color:#fff0df;font-size:15px;line-height:1.55}
+#vd-result>strong{color:#edc58e;font-size:19px}#vd-result p{margin:0}#vd-result .btn{justify-self:start;white-space:normal;text-align:center}
+@media(max-width:680px){#vercel-sva-diagnostic{margin:18px auto 0;gap:16px}#vercel-sva-form{gap:15px}#vercel-sva-form .hero-savings-fields{grid-template-columns:minmax(0,1fr);gap:13px}#vd-button{width:100%}#vd-result .btn{width:100%}}
