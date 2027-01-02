@@ -95,44 +95,44 @@ export function attachAssistantVoice(form,options){
  const btn=(label,fn)=>{const b=el("button",label);b.type="button";b.className="secondary-btn";b.addEventListener("click",fn);return b};
  const block=el("section");block.className="pgi-assistant-vocal";
  block.append(el("h4","Mode vocal"));
- const notice=el("p","La dictée utilise le microphone et le service vocal du navigateur, qui peut fonctionner en ligne. Seule votre question est dictée. Un appui sur Démarrer active la dictée, un appui sur Terminer envoie la question. Vous pouvez aussi maintenir puis relâcher le bouton (75 secondes maximum).");
+ const notice=el("p","La dictée utilise le microphone et le service vocal du navigateur, qui peut fonctionner en ligne. Seule votre question est dictée. Appuyez sur Parler à l’assistant, autorisez le micro, puis terminez et envoyez. Vous pouvez aussi maintenir puis relâcher le bouton (75 secondes maximum).");
  const status=el("p","Parlez ou écoutez une réponse.");status.setAttribute("role","status");
  const playback=el("p","Lecture à la demande.");playback.setAttribute("role","status");
  const controls=el("div");controls.className="pgi-assistant-vocal-controls";
  const speak=el("button","Maintenez pour parler à l’assistant");speak.type="button";speak.className="secondary-btn pgi-push-to-talk";speak.setAttribute("aria-pressed","false");
  const end=btn("Annuler la dictée",()=>cancel());end.disabled=true;
- let permissionEpoch=0,authorizing=false,mode="";
- const cancel=()=>{permissionEpoch++;if(authorizing)status.textContent="Autorisation annulée.";authorizing=false;hold.clear();dictation.stop();enable.disabled=false;end.disabled=true};
+ let permissionEpoch=0,authorizing=false,mode="",microReady=false,permissionTimer;
+ const cancel=()=>{permissionEpoch++;clearTimeout(permissionTimer);if(authorizing){status.textContent="Autorisation annulée.";tap.textContent="Parler à l’assistant";}authorizing=false;hold.clear();dictation.stop();enable.disabled=false;end.disabled=true};
  const read=btn("Écouter la réponse de l’assistant",()=>{cancel();options.read()});read.disabled=true;
  const pause=btn("Pause",()=>options.pause()),resume=btn("Reprendre",()=>options.resume()),stop=btn("Arrêter la lecture",()=>options.stop());pause.disabled=resume.disabled=stop.disabled=true;
- const enable=btn("Activer / vérifier le microphone",authorize);enable.classList.add("pgi-voice-help");
+ const enable=btn("Activer / vérifier le microphone",()=>authorize(false));enable.classList.add("pgi-voice-help");
  const fallback=el("div");fallback.hidden=true;
  fallback.append(el("p","La voix du téléphone peut utiliser une synthèse en ligne. En choisissant cette option, vous autorisez la lecture de la réponse par ce service."),btn("Utiliser la voix du téléphone",()=>options.system()));
  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
- const keyboard=()=>{status.textContent="Utilisez le microphone du clavier de votre téléphone, puis Demander.";form.querySelector?.("input")?.focus()};
- const tap=btn("Parler à l’assistant (clic simple)",()=>{if(dictation.active){if(mode==="tap")dictation.finish();return}if(!Recognition){keyboard();return}begin("tap")});tap.classList.add("pgi-voice-help");tap.setAttribute("aria-pressed","false");
+ const keyboard=()=>{cancel();status.textContent="Utilisez le microphone du clavier de votre téléphone, puis Demander.";form.querySelector?.("input")?.focus()};
+ const tap=btn("Parler à l’assistant",()=>{if(authorizing){cancel();return}if(dictation.active){if(mode==="tap")dictation.finish();return}if(!Recognition){keyboard();return}if(!microReady&&window.navigator?.mediaDevices?.getUserMedia){authorize(true);return}begin("tap")});tap.classList.add("pgi-voice-help");tap.setAttribute("aria-pressed","false");
  const continueDictation=btn("Continuer à dicter",()=>{if(!dictation.resume())status.textContent="Impossible de reprendre. Terminez ou recommencez."});continueDictation.classList.add("pgi-voice-help");continueDictation.hidden=true;
  const keypad=btn("Dicter avec le clavier",keyboard);keypad.classList.add("pgi-voice-help");keypad.hidden=false;
- async function authorize(){
+ async function authorize(startAfter=false){
   if(!Recognition){keyboard();return}
   if(!options.canUse()){status.textContent="Le cockpit est en cours d’actualisation. Réessayez dans quelques instants.";return}
-  if(dictation.active||authorizing)return;
+  if(authorizing)return;if(dictation.active)cancel();
   const media=window.navigator?.mediaDevices;
   if(!media?.getUserMedia){status.textContent="Autorisez le microphone dans les paramètres du navigateur, puis maintenez le bouton.";return}
-  const own=++permissionEpoch;authorizing=true;enable.disabled=true;end.disabled=false;status.textContent="Autorisez le microphone dans la fenêtre du navigateur.";
+  const own=++permissionEpoch;authorizing=true;enable.disabled=true;end.disabled=false;if(startAfter)tap.textContent="Annuler la demande micro";status.textContent="Autorisez le microphone dans la fenêtre du navigateur.";permissionTimer=setTimeout(()=>{if(own!==permissionEpoch)return;cancel();status.textContent="Le navigateur ne répond pas. Vérifiez le microphone ou utilisez le clavier."},15000);
   try{const stream=await media.getUserMedia({audio:true});stream.getTracks().forEach(t=>t.stop());
-   if(own===permissionEpoch)status.textContent="Microphone prêt. Appuyez sur Parler à l’assistant pour démarrer, ou maintenez le bouton.";
-  }catch(e){if(own===permissionEpoch){keypad.hidden=false;status.textContent=e.name==="NotAllowedError"?"Microphone interdit. Autorisez-le dans les paramètres de ce site et vérifiez les permissions Android.":"Microphone momentanément inaccessible. Réessayez."}}
-  finally{if(own===permissionEpoch){authorizing=false;enable.disabled=false;end.disabled=true}}
+   if(own===permissionEpoch){microReady=true;clearTimeout(permissionTimer);authorizing=false;enable.disabled=false;end.disabled=true;tap.textContent="Parler à l’assistant";if(startAfter&&options.canUse()){begin("tap");return}status.textContent="Microphone prêt. Appuyez sur Parler à l’assistant pour démarrer.";}
+  }catch(e){if(own===permissionEpoch){microReady=false;keypad.hidden=false;status.textContent=e.name==="NotAllowedError"?"Microphone interdit. Autorisez-le dans les paramètres de ce site et vérifiez les permissions Android.":"Microphone momentanément inaccessible. Réessayez."}}
+  finally{if(own===permissionEpoch){clearTimeout(permissionTimer);authorizing=false;enable.disabled=false;end.disabled=!dictation.active;if(!dictation.active)tap.textContent="Parler à l’assistant"}}
  }
  const dictation=createQuestionDictation(Recognition,q=>{if(options.canUse())options.question(q)},(state,msg)=>{
   if(state==="idle"){hold.clear();mode="";}
   const busy=state!=="idle",tapping=busy&&mode==="tap",stopping=state==="stopping";
   status.textContent=tapping&&msg.startsWith("Je vous écoute")?"Je vous écoute… Appuyez sur Terminer pour envoyer.":msg;
   speak.textContent=busy&&mode==="hold"?(stopping?"Finalisation…":"Relâchez pour envoyer"):"Maintenez pour parler à l’assistant";
-  tap.textContent=tapping?(stopping?"Finalisation…":"Terminer et envoyer"):"Parler à l’assistant (clic simple)";
+  tap.textContent=tapping?(stopping?"Finalisation…":"Terminer et envoyer"):"Parler à l’assistant";
   speak.setAttribute("aria-pressed",String(busy&&mode==="hold"&&!stopping));tap.setAttribute("aria-pressed",String(tapping&&!stopping));
-  speak.disabled=stopping||tapping;tap.disabled=stopping||(busy&&!tapping);end.disabled=!busy;enable.disabled=busy||authorizing;
+  speak.disabled=stopping||tapping;tap.disabled=stopping||(busy&&!tapping);end.disabled=!busy;enable.disabled=authorizing;
   continueDictation.hidden=state!=="waiting"||!tapping;
  },options.canUse);
  function begin(kind){
