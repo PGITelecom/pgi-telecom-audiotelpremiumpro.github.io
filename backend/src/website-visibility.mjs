@@ -62,9 +62,10 @@ export function normalizeVisibilityObservation(row,now=new Date()){
   }
  }else if(s==="vercel"&&dates(v?.cycle_from,v?.cycle_to)&&finite(v?.included_credit_usd,1e6)&&finite(v?.usage_usd)&&finite(v?.billed_usage_usd)&&v?.costs&&costs.every(k=>finite(v.costs[k]))&&Math.abs(costs.reduce((a,k)=>a+v.costs[k],0)-v.usage_usd)<0.02){
   data={...pick(v,["cycle_from","cycle_to","included_credit_usd","usage_usd","billed_usage_usd"]),costs:pick(v.costs,costs)};
+  if(stamp(v.data_through)&&Date.parse(v.data_through)<=Date.parse(d.observed_at))data.data_through=v.data_through;
  }
  if(!data)return null;
- return {source:s,observed_at:d.observed_at,stale:now.getTime()-Date.parse(d.observed_at)>26*3600000,data};
+ return {source:s,observed_at:d.observed_at,stale:now.getTime()-Date.parse(d.observed_at)>(s==="robots"?75*60000:s==="ga4"?120*60000:26*3600000),data};
 }
 export async function readWebsiteVisibility(store,now=new Date()){
  if(typeof store?.readSql?.begin!=="function")return {};
