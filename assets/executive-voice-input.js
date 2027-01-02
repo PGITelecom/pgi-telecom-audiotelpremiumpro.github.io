@@ -38,7 +38,7 @@ export function createQuestionDictation(Recognition,onText,onStatus,canUse=()=>t
    const part=[s.final,s.partial].filter(Boolean).join(" ");if(part)s.parts.push(part);s.final=s.partial="";s.r=null;s.started=false;
    s.retry=clock.setTimeout(()=>listen(s),250);
   };
-  s.wait=clock.setTimeout(()=>{if(valid()&&!s.started&&!s.released)onStatus("pending","Aucun démarrage vocal confirmé après 10 s. Vérifiez l’autorisation du micro Android ou utilisez le clavier.");},10000);
+  s.wait=clock.setTimeout(()=>{if(valid()&&!s.started&&!s.released)complete(false,"Aucun démarrage vocal confirmé après 10 s. Vérifiez le microphone ou utilisez le clavier.");},10000);
   try{r.start()}catch{if(s.mode==="tap"&&text(s))park(s,"Redémarrage indisponible. Texte conservé.");else complete(false,"Impossible de démarrer la dictée. Réessayez.")}
  }
  function start(mode="hold"){
@@ -115,14 +115,14 @@ export function attachAssistantVoice(form,options){
  const fallback=el("div");fallback.hidden=true;
  fallback.append(el("p","La voix du téléphone peut utiliser une synthèse en ligne. En choisissant cette option, vous autorisez la lecture de la réponse par ce service."),btn("Utiliser la voix du téléphone",()=>options.system()));
  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
- const keyboard=()=>{status.textContent="Utilisez le microphone du clavier de votre téléphone, puis Demander.";form.querySelector?.("input")?.focus()};
- const tap=btn("Parler à l’assistant (clic simple)",()=>{if(dictation.active){if(mode==="tap")dictation.finish();return}if(!Recognition){keyboard();return}begin("tap")});tap.classList.add("pgi-voice-help");tap.setAttribute("aria-pressed","false");
+ const keyboard=()=>{cancel();status.textContent="Utilisez le microphone du clavier de votre téléphone, puis Demander.";form.querySelector?.("input")?.focus()};
+ const tap=btn("Parler à l’assistant (clic simple)",()=>{if(dictation.active){if(mode==="tap"){dictation.finish();return}cancel()}if(!Recognition){keyboard();return}begin("tap")});tap.classList.add("pgi-voice-help");tap.setAttribute("aria-pressed","false");
  const continueDictation=btn("Continuer à dicter",()=>{if(!dictation.resume())status.textContent="Impossible de reprendre. Terminez ou recommencez."});continueDictation.classList.add("pgi-voice-help");continueDictation.hidden=true;
  const keypad=btn("Dicter avec le clavier",keyboard);keypad.classList.add("pgi-voice-help");keypad.hidden=false;
  async function authorize(){
-  if(!Recognition){keyboard();return}
   if(!options.canUse()){show("Le cockpit est en cours d’actualisation. Réessayez.","error");return}
-  if(dictation.active||authorizing)return;
+  if(authorizing)return;
+  if(dictation.active)cancel();
   const media=window.navigator?.mediaDevices;
   if(!media?.getUserMedia){permissionResult("Vérification indisponible","Ce navigateur ne permet pas la vérification du micro. "+permissionHelp,"error");return}
   const own=++permissionEpoch;authorizing=true;enable.disabled=true;end.disabled=false;
@@ -132,7 +132,7 @@ export function attachAssistantVoice(form,options){
    permissionResult("Aucune réponse · Réessayer","Pas de réponse du navigateur après 15 s. "+permissionHelp,"error");
   },15000);
   try{const stream=await media.getUserMedia({audio:true});stream.getTracks().forEach(t=>t.stop());
-   if(own===permissionEpoch)permissionResult("Micro accessible · Vérifier de nouveau","Microphone accessible. Appuyez sur Parler à l’assistant pour tester la reconnaissance.","ready");
+   if(own===permissionEpoch)permissionResult("Micro accessible · Vérifier de nouveau",Recognition?"Microphone accessible. Appuyez sur Parler à l’assistant pour tester la reconnaissance.":"Microphone accessible, mais dictée intégrée non prise en charge. Utilisez le clavier.","ready");
   }catch(e){if(own===permissionEpoch){
    const denied=["NotAllowedError","SecurityError"].includes(e?.name);
    const detail=denied?"Autorisation refusée. "+permissionHelp:e?.name==="NotFoundError"?"Aucun microphone détecté.":e?.name==="NotReadableError"?"Micro occupé ou inaccessible. Fermez les autres applications vocales.":"Le navigateur n’a pas pu ouvrir le microphone. "+permissionHelp;
@@ -143,11 +143,11 @@ export function attachAssistantVoice(form,options){
  const dictation=createQuestionDictation(Recognition,q=>{if(options.canUse())options.question(q)},(state,msg)=>{
   if(state==="idle"){hold.clear();mode="";}
   const busy=state!=="idle",tapping=busy&&mode==="tap",stopping=state==="stopping";
-  show(tapping?msg.replace("Maintenez le bouton, puis relâchez pour envoyer.","Appuyez sur Terminer pour envoyer."):msg,state==="idle"&&/bloqué|indisponible|Impossible|interrompue|instable|pas encore prêt|Aucune parole/.test(msg)?"error":state);
+  show(tapping?msg.replace("Maintenez le bouton, puis relâchez pour envoyer.","Appuyez sur Terminer pour envoyer."):msg,state==="idle"&&/bloqué|indisponible|Impossible|interrompue|instable|pas encore prêt|Aucune parole|Aucun démarrage/.test(msg)?"error":state);
   speak.textContent=busy&&mode==="hold"?(stopping?"Finalisation…":"Relâchez pour envoyer"):"Maintenez pour parler à l’assistant";
   tap.textContent=tapping?(stopping?"Finalisation…":"Terminer et envoyer"):"Parler à l’assistant (clic simple)";
   speak.setAttribute("aria-pressed",String(busy&&mode==="hold"&&!stopping));tap.setAttribute("aria-pressed",String(tapping&&!stopping));
-  speak.disabled=stopping||tapping;tap.disabled=stopping||(busy&&!tapping);end.disabled=!busy;enable.disabled=busy||authorizing;
+  speak.disabled=stopping||tapping;tap.disabled=stopping;end.disabled=!busy;enable.disabled=authorizing;
   continueDictation.hidden=state!=="waiting"||!tapping;
  },options.canUse,clock);
  function begin(kind){
@@ -158,7 +158,7 @@ export function attachAssistantVoice(form,options){
  }
  const hold=bindPushToTalk(speak,()=>begin("hold"),()=>dictation.finish(),()=>dictation.stop(),recent=>{if(!Recognition)keyboard();else if(!recent&&!dictation.active)status.textContent="Maintenez le bouton, ou choisissez Parler à l’assistant (clic simple)."});
  if(Recognition)show("API de dictée détectée. Appuyez sur Parler à l’assistant.","idle");
- if(!Recognition){notice.textContent="Ce navigateur ne prend pas en charge la dictée intégrée. Utilisez le microphone du clavier.";speak.textContent="Dicter avec le clavier";tap.hidden=enable.hidden=keypad.hidden=true;status.textContent="Appuyez sur Dicter avec le clavier.";}
+ if(!Recognition){notice.textContent="Ce navigateur ne prend pas en charge la dictée intégrée. Utilisez le microphone du clavier.";speak.textContent="Dicter avec le clavier";tap.hidden=keypad.hidden=true;status.textContent="Appuyez sur Dicter avec le clavier.";}
  read.classList.add("pgi-voice-help");controls.append(tap,speak,status,enable,end,continueDictation,read,pause,resume,stop,keypad);block.append(notice,controls,playback,fallback);form.after(block);
  const link=el("link");link.rel="stylesheet";link.href=new URL("./executive-voice-input.css",import.meta.url);const release=new URL(import.meta.url).search;if(release)link.href+=release;document.head.append(link);
  return {cancel,setAnswer(has){read.disabled=!has},update(state,msg){playback.textContent=msg;pause.disabled=state!=="playing";resume.disabled=state!=="paused"&&state!=="pause_pending";stop.disabled=state==="idle";fallback.hidden=state!=="unavailable"}};
