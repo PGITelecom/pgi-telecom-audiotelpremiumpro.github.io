@@ -130,17 +130,22 @@ test("delayed Android voice inventory is awaited and a cancelled request cannot 
  const remote=createDirectionVoice({...engine,getVoices:()=>[{lang:"en-US",localService:true},{lang:"fr-FR",localService:false}]},U);remote.play(["Privé"]);assert.equal(remote.mode,"unavailable");remote.stop();remote.playSystem();assert.equal(spoken.length,1);
 });
 
-test("one-question French dictation has no automatic microphone restart or callback after cancellation",async()=>{
+test("French dictation waits for speech and pauses, combines browser sessions, and never restarts after cancellation",async()=>{
  const {createQuestionDictation}=await import("../assets/executive-voice-input.js");
- let latest,starts=0,stops=0,aborts=0,allowed=true;const texts=[],states=[];
- class Recognition{constructor(){latest=this;}start(){starts++;this.onstart?.()}stop(){stops++}abort(){aborts++;this.onend?.()}}
- const voice=createQuestionDictation(Recognition,q=>texts.push(q),(state,msg)=>states.push([state,msg]),()=>allowed);
- assert.equal(voice.start(),true);assert.equal(latest.lang,"fr-FR");assert.equal(latest.continuous,false);assert.equal(latest.interimResults,false);
- assert.equal(voice.start(),false);
- const first=latest;first.onresult({resultIndex:0,results:[Object.assign([{transcript:"Combien d’appels aujourd’hui ?"}],{isFinal:true})]});assert.deepEqual(texts,["Combien d’appels aujourd’hui ?"]);assert.equal(stops,1);assert.equal(voice.active,false);assert.equal(starts,1);
- first.onresult({results:[Object.assign([{transcript:"Ne pas redire"}],{isFinal:true})]});assert.equal(texts.length,1);
- voice.start();const second=latest;voice.stop();assert.equal(aborts,1);second.onresult({results:[Object.assign([{transcript:"Privé"}],{isFinal:true})]});assert.equal(texts.length,1);
- allowed=false;assert.equal(voice.start(),false);assert.equal(starts,2);
+ let latest,starts=0,aborts=0,allowed=true,now=0,id=0;const texts=[],states=[],timers=new Map();
+ const clock={setTimeout(fn,ms){timers.set(++id,{fn,at:now+ms});return id},clearTimeout(i){timers.delete(i)}};
+ function advance(ms){const end=now+ms;while(true){const next=[...timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;timers.delete(next[0]);now=next[1].at;next[1].fn();}now=end;}
+ class Recognition{constructor(){latest=this;}start(){starts++;this.onstart?.()}abort(){aborts++;this.onend?.()}}
+ const row=(text,isFinal=true)=>Object.assign([{transcript:text}],{isFinal});
+ const voice=createQuestionDictation(Recognition,q=>texts.push(q),(state,msg)=>states.push([state,msg]),()=>allowed,clock);
+ assert.equal(voice.start(),true);assert.equal(latest.lang,"fr-FR");assert.equal(latest.continuous,true);assert.equal(latest.interimResults,true);assert.equal(voice.start(),false);
+ const first=latest;advance(12000);first.onerror({error:"no-speech"});first.onend();advance(750);assert.equal(starts,2);assert.equal(voice.active,true);assert.deepEqual(texts,[]);
+ latest.onresult({resultIndex:0,results:[row("Combien d’appels",false)]});advance(2000);latest.onresult({resultIndex:0,results:[row("Combien d’appels")]});const second=latest;second.onend();advance(750);assert.equal(starts,3);advance(2000);assert.equal(texts.length,0);
+ latest.onresult({resultIndex:0,results:[row("avons-nous reçus aujourd’hui ?")]});advance(4900);assert.equal(texts.length,0);advance(100);assert.deepEqual(texts,["Combien d’appels avons-nous reçus aujourd’hui ?"]);assert.equal(voice.active,false);advance(10000);assert.equal(starts,3);
+ voice.start();let third=latest;third.onresult({results:[row("Combien de clients ?",false)]});voice.finish();assert.deepEqual(texts,["Combien d’appels avons-nous reçus aujourd’hui ?","Combien de clients ?"]);third.onend();advance(10000);assert.equal(starts,4);
+ voice.start();const fourth=latest;fourth.onend();voice.stop();advance(10000);assert.equal(starts,5);fourth.onresult({results:[row("Privé")]});assert.equal(texts.length,2);
+ voice.start();advance(34000);assert.equal(voice.active,true);advance(1000);assert.equal(voice.active,false);assert.equal(texts.length,2);
+ voice.start();const last=latest;allowed=false;last.onresult({results:[row("Ne doit pas être transmis")]});advance(10000);assert.equal(voice.active,false);assert.equal(texts.length,2);assert.equal(voice.start(),false);assert.ok(aborts>=4);
 });
 
 test("targeted director answers one question at a time using actual account counts and no invented acquisition data",async()=>{
