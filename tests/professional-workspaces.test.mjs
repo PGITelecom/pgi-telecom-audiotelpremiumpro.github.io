@@ -170,7 +170,7 @@ test("actual assistant microphone button handles Android pointer hold, release, 
  const {attachAssistantVoice}=await import("../assets/executive-voice-input.js");
  const oldDocument=globalThis.document,oldWindow=globalThis.window;
  class Node {
-  constructor(tag){this.tag=tag;this.children=[];this.handlers={};this.attributes={};}
+  constructor(tag){this.tag=tag;this.children=[];this.handlers={};this.attributes={};this.classList={add:()=>{}};}
   append(...nodes){this.children.push(...nodes)}
   after(node){this.sibling=node}
   addEventListener(name,fn){this.handlers[name]=fn}
@@ -179,21 +179,28 @@ test("actual assistant microphone button handles Android pointer hold, release, 
   hasPointerCapture(id){return this.capture===id}
   event(name,props={}){this.handlers[name]?.({preventDefault(){},button:0,isPrimary:true,...props})}
  }
- const form=new Node("form"),head=new Node("head"),texts=[],playback=[];let latest,starts=0,asyncStart=false;
+ const form=new Node("form"),head=new Node("head"),texts=[],playback=[];let latest,starts=0,asyncStart=false,allowed=true,permissionResolve,permissionStopped=0,focus=0;
+ form.querySelector=()=>({focus:()=>focus++});
  class Recognition{constructor(){latest=this}start(){starts++;if(!asyncStart)this.onstart?.()}stop(){this.onresult?.({results:[Object.assign([{transcript:"Question finale"}],{isFinal:true})]});this.onend?.()}abort(){this.onend?.()}}
- globalThis.document={createElement:tag=>new Node(tag),head};globalThis.window={webkitSpeechRecognition:Recognition};
+ globalThis.document={createElement:tag=>new Node(tag),head};globalThis.window={webkitSpeechRecognition:Recognition,navigator:{mediaDevices:{getUserMedia:()=>new Promise(resolve=>{permissionResolve=resolve})}}};
  try{
-  const assistant=attachAssistantVoice(form,{canUse:()=>true,question:q=>texts.push(q),stop:()=>playback.push("stop"),read:()=>playback.push("read"),pause:()=>playback.push("pause"),resume:()=>playback.push("resume"),system:()=>playback.push("system")});
-  const controls=form.sibling.children.find(n=>n.className==="pgi-assistant-vocal-controls"),[speak,cancel,read,pause,resume]=controls.children;
-  assert.match(speak.textContent,/Maintenez pour parler/);speak.event("pointerdown",{pointerId:5,pointerType:"touch"});assert.equal(speak.attributes["aria-pressed"],"true");assert.equal(starts,1);assert.deepEqual(texts,[]);
-  speak.event("pointerleave",{pointerId:5});assert.equal(starts,1);speak.event("pointerup",{pointerId:5});speak.event("lostpointercapture",{pointerId:5});speak.event("click");assert.deepEqual(texts,["Question finale"]);assert.equal(speak.attributes["aria-pressed"],"false");
+  const assistant=attachAssistantVoice(form,{canUse:()=>allowed,question:q=>texts.push(q),stop:()=>playback.push("stop"),read:()=>playback.push("read"),pause:()=>playback.push("pause"),resume:()=>playback.push("resume"),system:()=>playback.push("system")});
+  const controls=form.sibling.children.find(n=>n.className==="pgi-assistant-vocal-controls"),[speak,enable,cancel,read,pause,resume]=controls.children;const status=form.sibling.children[3];
+  assert.match(speak.textContent,/Maintenez pour parler/);speak.event("pointerdown",{pointerId:5,pointerType:"touch"});speak.event("touchstart",{changedTouches:[{identifier:1}]});assert.equal(speak.attributes["aria-pressed"],"true");assert.equal(starts,1);assert.deepEqual(texts,[]);
+  speak.event("pointerleave",{pointerId:5});assert.equal(starts,1);speak.event("touchend",{changedTouches:[{identifier:1}]});speak.event("pointerup",{pointerId:5});speak.event("lostpointercapture",{pointerId:5});speak.event("click");assert.deepEqual(texts,["Question finale"]);assert.equal(speak.attributes["aria-pressed"],"false");
   speak.event("pointerdown",{pointerId:6});speak.event("pointercancel",{pointerId:6});speak.event("pointerup",{pointerId:6});assert.equal(texts.length,1);
   speak.event("keydown",{key:" "});speak.event("keydown",{key:" ",repeat:true});speak.event("keyup",{key:" "});assert.equal(texts.length,2);
   speak.event("keydown",{key:"Enter"});speak.event("blur");speak.event("keyup",{key:"Enter"});assert.equal(texts.length,2);
   speak.event("pointerdown",{pointerId:7});cancel.event("click");speak.event("pointerup",{pointerId:7});assert.equal(texts.length,2);
   asyncStart=true;speak.event("pointerdown",{pointerId:8});const pending=latest;speak.event("pointerup",{pointerId:8});pending.onstart();assert.equal(texts.length,2);
   asyncStart=false;speak.event("pointerdown",{pointerId:9});assistant.cancel();speak.event("pointerup",{pointerId:9});assert.equal(texts.length,2);
+  speak.event("touchstart",{changedTouches:[{identifier:2}]});assert.equal(speak.attributes["aria-pressed"],"true");speak.event("touchend",{changedTouches:[{identifier:2}]});assert.equal(texts.length,3);
+  speak.event("touchstart",{changedTouches:[{identifier:3}]});speak.event("touchcancel",{changedTouches:[{identifier:3}]});speak.event("touchend",{changedTouches:[{identifier:3}]});assert.equal(texts.length,3);
+  allowed=false;speak.event("touchstart",{changedTouches:[{identifier:4}]});assert.match(status.textContent,/actualisation/);speak.event("touchend",{changedTouches:[{identifier:4}]});assert.equal(texts.length,3);allowed=true;
+  enable.event("click");assert.match(status.textContent,/Autorisez/);speak.event("touchstart",{changedTouches:[{identifier:5}]});assert.match(status.textContent,/Autorisation/);speak.event("touchend",{changedTouches:[{identifier:5}]});permissionResolve({getTracks:()=>[{stop:()=>permissionStopped++}]});await Promise.resolve();assert.equal(permissionStopped,1);assert.match(status.textContent,/Microphone prêt/);assert.equal(texts.length,3);
+  enable.event("click");cancel.event("click");permissionResolve({getTracks:()=>[{stop:()=>permissionStopped++}]});await Promise.resolve();assert.equal(permissionStopped,2);assert.match(status.textContent,/annulée/);
   assistant.setAnswer(true);read.event("click");assistant.update("playing","Lecture");pause.event("click");assistant.update("paused","Pause");resume.event("click");assert.deepEqual(playback.slice(-3),["read","pause","resume"]);
+  globalThis.window={};const f2=new Node("form");f2.querySelector=()=>({focus:()=>focus++});attachAssistantVoice(f2,{canUse:()=>true,question:q=>texts.push(q),stop(){},read(){},pause(){},resume(){},system(){}});const kb=f2.sibling.children.find(n=>n.className==="pgi-assistant-vocal-controls").children[0];assert.match(kb.textContent,/clavier/);assert.notEqual(kb.disabled,true);kb.event("click");assert.equal(focus,1);assert.equal(texts.length,3);
  }finally{globalThis.document=oldDocument;globalThis.window=oldWindow;}
 });
 
