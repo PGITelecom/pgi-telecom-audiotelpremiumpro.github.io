@@ -19,6 +19,15 @@ export function normalizeVisibilityObservation(row,now=new Date()){
   data={today_date:v.today_date,today:pick(v.today,["active","views","events","key_events"]),week_from:v.week_from,week_to:v.week_to,week:pick(v.week,["active","views"]),realtime_30min:v.realtime_30min};
  }else if(s==="gsc"&&dates(v?.from,v?.to)&&counts(v,["clicks","impressions"])&&finite(v.ctr,100)&&finite(v.position,10000)){
   data=pick(v,["from","to","clicks","impressions","ctr","position"]);
+  // Google search phrases are aggregate dimensions, never visitor identifiers.
+  if(Array.isArray(v.queries)&&v.queries.length<=100&&count(v.query_total)&&v.query_total>=v.queries.length){
+   const seen=new Set(),queries=[];let valid=true;
+   for(const q of v.queries){
+    if(typeof q?.query!=="string"||!q.query.trim()||q.query.length>200||/[\x00-\x1f\x7f@]/.test(q.query)||/(?:\d[\s().-]*){7,}/.test(q.query)||seen.has(q.query)||!counts(q,["clicks","impressions"])||q.clicks>q.impressions){valid=false;break;}
+    seen.add(q.query);queries.push(pick(q,["query","clicks","impressions"]));
+   }
+   if(valid){data.queries=queries.sort((a,b)=>b.clicks-a.clicks||b.impressions-a.impressions||a.query.localeCompare(b.query,"fr"));data.query_total=v.query_total;}
+  }
   if(day(v.index_date)&&counts(v,["indexed","not_indexed"]))Object.assign(data,pick(v,["index_date","indexed","not_indexed"]));
  }else if(s==="robots"&&stamp(v?.from)&&stamp(v?.to)&&Date.parse(v.from)<Date.parse(v.to)&&Date.parse(v.to)<=Date.parse(d.observed_at)+60000&&Array.isArray(v.bots)&&v.bots.length<=100&&count(v.unclassified_requests)){
   const names=new Set();let valid=true;const bots=[];

@@ -8,6 +8,15 @@ const labels={yandexbot:'Yandex',bingbot:'Bing',amazonbot:'Amazonbot',gptbot:'GP
 function el(tag,txt,cls){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;}
 function metricGrid(rows){const w=el('dl',null,'pgi-vis-grid');for(const [k,v] of rows){const item=el('div');item.append(el('dt',k),el('dd',v));w.append(item);}return w;}
 function subtitle(v){return el('p',v,'pgi-vis-period');}
+function queryTable(v){
+ const section=el('section',null,'pgi-vis-queries');section.append(el('h4','Recherches effectuées sur Google'));
+ if(!Array.isArray(v.queries)){section.append(subtitle('Requêtes non disponibles dans ce relevé.'));return section;}
+ if(!v.queries.length){section.append(subtitle('Aucune requête affichable pour cette période.'));return section;}
+ section.append(subtitle(fmt(v.queries.length)+' requête(s) affichée(s) sur '+fmt(v.query_total)+' recensée(s) par Google. Clics en priorité, puis impressions.'));
+ const table=el('table');table.setAttribute('aria-label','Requêtes Google, clics et impressions');
+ const head=el('thead'),tr=el('tr');for(const label of ['Requête','Clics','Impressions']){const th=el('th',label);th.scope='col';tr.append(th);}head.append(tr);table.append(head);
+ const body=el('tbody');for(const q of v.queries){const row=el('tr');const name=el('th',q.query);name.scope='row';row.append(name,el('td',fmt(q.clicks),q.clicks?'pgi-vis-clicked':''),el('td',fmt(q.impressions)));body.append(row);}table.append(body);section.append(table,subtitle('Google masque certaines requêtes : les totaux de cette liste peuvent être inférieurs aux totaux du site.'));return section;
+}
 function sectionContent(key,o){const box=el('div',null,'pgi-vis-body');const v=o?.data;if(!v){box.append(subtitle('Aucun relevé vérifié disponible.'));return box;}
  box.append(subtitle('Relevé le '+time(o.observed_at)+(o.stale?' · À actualiser':'')+' (heure de Paris)'));
  if(key==='ga4'){
@@ -17,6 +26,7 @@ function sectionContent(key,o){const box=el('div',null,'pgi-vis-body');const v=o
   const list=el('dl',null,'pgi-vis-list');for(const b of v.bots){const item=el('div');item.append(el('dt',labels[b.name]||b.name),el('dd',fmt(b.requests)));list.append(item);}box.append(list,subtitle('Requêtes du projet Vercel, et non visiteurs uniques. Les robots non identifiés ne sont pas assimilés à des visiteurs.'));
  }else if(key==='gsc'){
   box.append(subtitle('Recherche Web · '+day(v.from)+' au '+day(v.to)),metricGrid([['Clics',fmt(v.clicks)],['Impressions',fmt(v.impressions)],['CTR moyen',fmt(v.ctr)+' %'],['Position moyenne',fmt(v.position)]]));
+  box.append(queryTable(v));
   if(v.index_date)box.append(subtitle('Indexation au '+day(v.index_date)),metricGrid([['Pages indexées',fmt(v.indexed)],['Pages non indexées',fmt(v.not_indexed)]]));
  }else if(key==='vercel'){
   box.append(subtitle('Cycle '+day(v.cycle_from)+' au '+day(v.cycle_to)+' (fin exclusive)'),metricGrid([['Crédit mensuel',usd(v.included_credit_usd)],['Usage valorisé',usd(v.usage_usd)],['Crédit restant estimé',usd(Math.max(0,v.included_credit_usd-v.usage_usd))],['Usage supplémentaire facturé',usd(v.billed_usage_usd)]]),metricGrid([['Mémoire',usd(v.costs.memory)],['Déploiements',usd(v.costs.build)],['Calcul CPU',usd(v.costs.cpu)],['Surveillance',usd(v.costs.observability)],['Autres usages',usd(v.costs.other)]]),subtitle('Le crédit IA Gateway est distinct. Les chiffres de facturation peuvent être consolidés avec retard.'));
