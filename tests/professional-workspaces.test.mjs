@@ -143,22 +143,58 @@ test("delayed Android voice inventory is awaited and a cancelled request cannot 
  const remote=createDirectionVoice({...engine,getVoices:()=>[{lang:"en-US",localService:true},{lang:"fr-FR",localService:false}]},U);remote.play(["Privé"]);assert.equal(remote.mode,"unavailable");remote.stop();remote.playSystem();assert.equal(spoken.length,1);
 });
 
-test("French dictation waits for speech and pauses, combines browser sessions, and never restarts after cancellation",async()=>{
+test("hold-to-talk waits through pauses and premature ends, sends only after release and preserves final speech",async()=>{
  const {createQuestionDictation}=await import("../assets/executive-voice-input.js");
- let latest,starts=0,aborts=0,allowed=true,now=0,id=0;const texts=[],states=[],timers=new Map();
+ let latest,starts=0,aborts=0,stops=0,allowed=true,autoStart=true,now=0,id=0;const texts=[],states=[],timers=new Map();
  const clock={setTimeout(fn,ms){timers.set(++id,{fn,at:now+ms});return id},clearTimeout(i){timers.delete(i)}};
  function advance(ms){const end=now+ms;while(true){const next=[...timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at)[0];if(!next)break;timers.delete(next[0]);now=next[1].at;next[1].fn();}now=end;}
- class Recognition{constructor(){latest=this;}start(){starts++;this.onstart?.()}abort(){aborts++;this.onend?.()}}
+ class Recognition{constructor(){latest=this;}start(){starts++;if(autoStart)this.onstart?.()}stop(){stops++}abort(){aborts++;this.onend?.()}}
  const row=(text,isFinal=true)=>Object.assign([{transcript:text}],{isFinal});
  const voice=createQuestionDictation(Recognition,q=>texts.push(q),(state,msg)=>states.push([state,msg]),()=>allowed,clock);
  assert.equal(voice.start(),true);assert.equal(latest.lang,"fr-FR");assert.equal(latest.continuous,true);assert.equal(latest.interimResults,true);assert.equal(voice.start(),false);
- const first=latest;advance(12000);first.onerror({error:"no-speech"});first.onend();advance(750);assert.equal(starts,2);assert.equal(voice.active,true);assert.deepEqual(texts,[]);
- latest.onresult({resultIndex:0,results:[row("Combien d’appels",false)]});advance(2000);latest.onresult({resultIndex:0,results:[row("Combien d’appels")]});const second=latest;second.onend();advance(750);assert.equal(starts,3);advance(2000);assert.equal(texts.length,0);
- latest.onresult({resultIndex:0,results:[row("avons-nous reçus aujourd’hui ?")]});advance(4900);assert.equal(texts.length,0);advance(100);assert.deepEqual(texts,["Combien d’appels avons-nous reçus aujourd’hui ?"]);assert.equal(voice.active,false);advance(10000);assert.equal(starts,3);
- voice.start();let third=latest;third.onresult({results:[row("Combien de clients ?",false)]});voice.finish();assert.deepEqual(texts,["Combien d’appels avons-nous reçus aujourd’hui ?","Combien de clients ?"]);third.onend();advance(10000);assert.equal(starts,4);
- voice.start();const fourth=latest;fourth.onend();voice.stop();advance(10000);assert.equal(starts,5);fourth.onresult({results:[row("Privé")]});assert.equal(texts.length,2);
- voice.start();advance(34000);assert.equal(voice.active,true);advance(1000);assert.equal(voice.active,false);assert.equal(texts.length,2);
- voice.start();const last=latest;allowed=false;last.onresult({results:[row("Ne doit pas être transmis")]});advance(10000);assert.equal(voice.active,false);assert.equal(texts.length,2);assert.equal(voice.start(),false);assert.ok(aborts>=4);
+ const first=latest;advance(12000);first.onerror({error:"no-speech"});first.onend();advance(250);assert.equal(starts,2);assert.equal(voice.active,true);assert.deepEqual(texts,[]);
+ latest.onresult({results:[row("Combien d’appels")]});advance(7000);assert.equal(texts.length,0);assert.equal(voice.active,true);
+ latest.onend();advance(250);assert.equal(starts,3);
+ latest.onresult({results:[row("avons-nous reçus",false)]});const last=latest;voice.finish();voice.finish();assert.equal(stops,1);assert.deepEqual(texts,[]);
+ last.onresult({results:[row("avons-nous reçus aujourd’hui ?")]});last.onend();last.onend();advance(10000);assert.deepEqual(texts,["Combien d’appels avons-nous reçus aujourd’hui ?"]);assert.equal(starts,3);
+ voice.start();latest.onresult({results:[row("Combien de clients ?")]});latest.onend();voice.finish();advance(1000);assert.equal(starts,4);assert.deepEqual(texts,["Combien d’appels avons-nous reçus aujourd’hui ?","Combien de clients ?"]);
+ voice.start();latest.onresult({results:[row("Délai",false)]});voice.finish();advance(2000);assert.equal(texts.at(-1),"Délai");assert.equal(voice.active,false);
+ voice.start();latest.onresult({results:[row("Privé")]});voice.finish();const cancelled=latest;voice.stop();cancelled.onend();advance(10000);assert.equal(texts.length,3);
+ autoStart=false;voice.start();const pending=latest;voice.finish();pending.onstart();pending.onresult({results:[row("Ne pas transmettre")]});pending.onend();assert.equal(voice.active,false);assert.equal(texts.length,3);
+ autoStart=true;voice.start();advance(75000);assert.equal(voice.active,false);assert.equal(texts.length,3);
+ voice.start();latest.onerror({error:"not-allowed"});assert.match(states.at(-1)[1],/Microphone bloqué/);assert.equal(voice.active,false);
+ voice.start();allowed=false;latest.onresult({results:[row("Ne pas transmettre")]});advance(10000);assert.equal(voice.active,false);assert.equal(texts.length,3);assert.equal(voice.start(),false);assert.ok(aborts>=8);
+});
+
+test("actual assistant microphone button handles Android pointer hold, release, cancellation and keypad without click toggles",async()=>{
+ const {attachAssistantVoice}=await import("../assets/executive-voice-input.js");
+ const oldDocument=globalThis.document,oldWindow=globalThis.window;
+ class Node {
+  constructor(tag){this.tag=tag;this.children=[];this.handlers={};this.attributes={};}
+  append(...nodes){this.children.push(...nodes)}
+  after(node){this.sibling=node}
+  addEventListener(name,fn){this.handlers[name]=fn}
+  setAttribute(name,value){this.attributes[name]=value}
+  setPointerCapture(id){this.capture=id}
+  hasPointerCapture(id){return this.capture===id}
+  event(name,props={}){this.handlers[name]?.({preventDefault(){},button:0,isPrimary:true,...props})}
+ }
+ const form=new Node("form"),head=new Node("head"),texts=[],playback=[];let latest,starts=0,asyncStart=false;
+ class Recognition{constructor(){latest=this}start(){starts++;if(!asyncStart)this.onstart?.()}stop(){this.onresult?.({results:[Object.assign([{transcript:"Question finale"}],{isFinal:true})]});this.onend?.()}abort(){this.onend?.()}}
+ globalThis.document={createElement:tag=>new Node(tag),head};globalThis.window={webkitSpeechRecognition:Recognition};
+ try{
+  const assistant=attachAssistantVoice(form,{canUse:()=>true,question:q=>texts.push(q),stop:()=>playback.push("stop"),read:()=>playback.push("read"),pause:()=>playback.push("pause"),resume:()=>playback.push("resume"),system:()=>playback.push("system")});
+  const controls=form.sibling.children.find(n=>n.className==="pgi-assistant-vocal-controls"),[speak,cancel,read,pause,resume]=controls.children;
+  assert.match(speak.textContent,/Maintenez pour parler/);speak.event("pointerdown",{pointerId:5,pointerType:"touch"});assert.equal(speak.attributes["aria-pressed"],"true");assert.equal(starts,1);assert.deepEqual(texts,[]);
+  speak.event("pointerleave",{pointerId:5});assert.equal(starts,1);speak.event("pointerup",{pointerId:5});speak.event("lostpointercapture",{pointerId:5});speak.event("click");assert.deepEqual(texts,["Question finale"]);assert.equal(speak.attributes["aria-pressed"],"false");
+  speak.event("pointerdown",{pointerId:6});speak.event("pointercancel",{pointerId:6});speak.event("pointerup",{pointerId:6});assert.equal(texts.length,1);
+  speak.event("keydown",{key:" "});speak.event("keydown",{key:" ",repeat:true});speak.event("keyup",{key:" "});assert.equal(texts.length,2);
+  speak.event("keydown",{key:"Enter"});speak.event("blur");speak.event("keyup",{key:"Enter"});assert.equal(texts.length,2);
+  speak.event("pointerdown",{pointerId:7});cancel.event("click");speak.event("pointerup",{pointerId:7});assert.equal(texts.length,2);
+  asyncStart=true;speak.event("pointerdown",{pointerId:8});const pending=latest;speak.event("pointerup",{pointerId:8});pending.onstart();assert.equal(texts.length,2);
+  asyncStart=false;speak.event("pointerdown",{pointerId:9});assistant.cancel();speak.event("pointerup",{pointerId:9});assert.equal(texts.length,2);
+  assistant.setAnswer(true);read.event("click");assistant.update("playing","Lecture");pause.event("click");assistant.update("paused","Pause");resume.event("click");assert.deepEqual(playback.slice(-3),["read","pause","resume"]);
+ }finally{globalThis.document=oldDocument;globalThis.window=oldWindow;}
 });
 
 test("targeted director answers one question at a time using actual account counts and no invented acquisition data",async()=>{

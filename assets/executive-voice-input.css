@@ -11,3 +11,6 @@
 .main .pgi-direction-chat .pgi-answer-speaker{display:inline-flex!important;align-items:center;gap:8px;min-height:44px;padding:8px 12px;color:#f5d6ab;background:#423021;border:1px solid #cba474;border-radius:8px;font-size:13px!important;font-weight:750;margin:7px 0 4px;touch-action:manipulation}
 .main .pgi-answer-speaker::before{content:"";width:20px;height:20px;flex:none;background:currentColor;clip-path:polygon(0 35%,22% 35%,50% 7%,50% 93%,22% 65%,0 65%,0 35%,65% 24%,78% 39%,78% 61%,65% 76%,59% 68%,68% 58%,68% 42%,59% 32%,65% 24%,83% 7%,100% 32%,100% 68%,83% 93%,76% 84%,90% 64%,90% 36%,76% 16%,83% 7%)}
 .main .pgi-answer-speaker:focus-visible,.main .pgi-assistant-vocal button:focus-visible{outline:2px solid #f4cca0;outline-offset:2px}
+
+.main .pgi-assistant-vocal-controls>.pgi-push-to-talk{touch-action:none;user-select:none;-webkit-touch-callout:none}
+.main .pgi-assistant-vocal-controls>.pgi-push-to-talk[aria-pressed="true"]{background:#436b79;color:#fff4e8;border-color:#e4b575;box-shadow:inset 0 0 0 2px #e4b575}
