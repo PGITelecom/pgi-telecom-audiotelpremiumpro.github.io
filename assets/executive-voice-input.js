@@ -68,5 +68,5 @@ export function attachAssistantVoice(form,options){
  if(!Recognition){notice.textContent="Pour dicter votre question, utilisez le microphone du clavier de votre téléphone.";speak.disabled=true;}
  controls.append(speak,end,read,pause,resume,stop);block.append(notice,controls,status,playback,fallback);form.after(block);
  const link=el("link");link.rel="stylesheet";link.href=new URL("./executive-voice-input.css",import.meta.url);const release=new URL(import.meta.url).search;if(release)link.href+=release;document.head.append(link);
- return {cancel,setAnswer(has){read.disabled=!has},update(state,msg){playback.textContent=msg;pause.disabled=state!=="playing";resume.disabled=state!=="paused";stop.disabled=state==="idle";fallback.hidden=state!=="unavailable"}};
+ return {cancel,setAnswer(has){read.disabled=!has},update(state,msg){playback.textContent=msg;pause.disabled=state!=="playing";resume.disabled=state!=="paused"&&state!=="pause_pending";stop.disabled=state==="idle";fallback.hidden=state!=="unavailable"}};
 }

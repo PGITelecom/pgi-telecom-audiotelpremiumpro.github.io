@@ -107,17 +107,30 @@ test("direction assistant refuses other roles, demo, stale data and mixed curren
  const mixed=buildDirectionReport({...director,assistantStats:{...director.assistantStats,mixed_currency:true}},source,moment);assert.doesNotMatch(mixed.groups.finance.join(" "),/200/);
  const missing=buildDirectionReport({...director,assistantStats:{}},null,moment);assert.match(missing.groups.activite.join(" "),/non disponible/);assert.doesNotMatch(missing.groups.activite.join(" "),/Appels enregistrés : 0/);
 });
-test("local French voice can pause, resume, stop, and ignores cancelled callbacks",()=>{
- const utterances=[],statuses=[];let cancels=0;class U{constructor(t){this.text=t;}};
- const engine={getVoices:()=>[{lang:"fr-FR",localService:false},{lang:"fr-FR",localService:true}],speak:u=>utterances.push(u),cancel:()=>{cancels++;}};
- const voice=createDirectionVoice(engine,U,(state,msg)=>statuses.push([state,msg]));
- voice.play(["Un bilan en euros.","Deuxième partie."]);
+test("native French voice resumes the identical utterance without cancellation",()=>{
+ const utterances=[],statuses=[];let cancels=0,pauses=0,resumes=0;class U{constructor(t){this.text=t;}}
+ const engine={paused:false,speaking:false,pending:false,getVoices:()=>[{lang:"fr-FR",localService:false},{lang:"fr-FR",localService:true}],speak(u){utterances.push(u);this.speaking=true;u.onstart?.()},cancel(){cancels++;this.speaking=false},pause(){pauses++;this.paused=true},resume(){resumes++;this.paused=false}};
+ const voice=createDirectionVoice(engine,U,(state,msg)=>statuses.push([state,msg]),{android:false});voice.play(["Un bilan en euros.","Deuxième partie."]);
  assert.equal(voice.mode,"playing");assert.equal(utterances[0].voice.localService,true);assert.equal(utterances[0].rate,.85);
- utterances[0].onboundary({name:"word",charIndex:3});voice.pause();assert.equal(voice.mode,"paused");assert.equal(cancels,1);
- utterances[0].onend();assert.equal(utterances.length,1);
- voice.resume();assert.equal(utterances[1].text,"bilan en euros.");
- utterances[1].onend();assert.equal(utterances[2].text,"Deuxième partie.");voice.stop();utterances[2].onend();assert.equal(voice.mode,"idle");
- const noLocal=createDirectionVoice({...engine,getVoices:()=>[{lang:"fr-FR",localService:false}]},U);noLocal.play(["Privé"]);assert.equal(noLocal.mode,"unavailable");assert.equal(utterances.length,3);noLocal.playSystem();assert.equal(utterances.length,4);assert.equal(utterances[3].voice.localService,false);noLocal.stop();
+ utterances[0].onboundary({name:"word",charIndex:3});voice.pause();assert.equal(voice.mode,"paused");assert.equal(cancels,0);assert.equal(pauses,1);
+ voice.resume();assert.equal(resumes,1);assert.equal(utterances.length,1);assert.equal(voice.mode,"playing");utterances[0].onend();assert.equal(utterances[1].text,"Deuxième partie.");voice.stop();utterances[1].onend();assert.equal(voice.mode,"idle");assert.equal(cancels,1);
+ const noLocal=createDirectionVoice({...engine,getVoices:()=>[{lang:"fr-FR",localService:false}]},U);noLocal.play(["Privé"]);assert.equal(noLocal.mode,"unavailable");assert.equal(utterances.length,2);noLocal.playSystem();assert.equal(utterances.length,3);assert.equal(utterances[2].voice.localService,false);noLocal.stop();
+});
+test("Android pauses at the end of the current short group and resumes the exact next group",async()=>{
+ const {speechGroups}=await import("../assets/executive-direction-voice.js");
+ const inputs=["Voici le bilan complet de votre activité téléphonique, avec 1 250,00 euros de revenus enregistrés ce mois.","Passons aux clients et à leurs dossiers en attente."];
+ const groups=speechGroups(inputs);assert.equal(groups.join(" "),inputs.join(" "));assert.ok(groups.length>=4);assert.ok(groups.some(x=>x.includes("1 250,00 euros")));
+ let cancel=0,nativePause=0,nativeResume=0;const spoken=[];class U{constructor(t){this.text=t}}
+ const e={getVoices:()=>[{lang:"fr-FR",localService:true}],speak:u=>spoken.push(u),cancel:()=>cancel++,pause:()=>nativePause++,resume:()=>nativeResume++};
+ const voice=createDirectionVoice(e,U,()=>{},{android:true});voice.play(inputs);assert.equal(spoken[0].text,groups[0]);voice.pause();assert.equal(voice.mode,"pause_pending");assert.equal(cancel,0);assert.equal(nativePause,0);
+ spoken[0].onend();assert.equal(voice.mode,"paused");assert.equal(spoken.length,1);voice.resume();assert.equal(spoken[1].text,groups[1]);assert.equal(nativeResume,0);
+ voice.pause();voice.resume();assert.equal(voice.mode,"playing");assert.equal(spoken.length,2);spoken[1].onend();assert.equal(spoken[2].text,groups[2]);
+ for(let i=2;i<groups.length;i++)spoken[i].onend();assert.equal(voice.mode,"idle");assert.deepEqual(spoken.map(x=>x.text),groups);assert.equal(cancel,0);
+ voice.play(inputs);const old=spoken.at(-1);voice.pause();voice.stop();old.onend();assert.equal(voice.mode,"idle");assert.equal(cancel,1);
+});
+test("unexpected native pause cancellation resumes from the last word boundary without replaying prior text",()=>{
+ const spoken=[];class U{constructor(t){this.text=t}};const e={getVoices:()=>[{lang:"fr-FR",localService:true}],speak(u){spoken.push(u);u.onstart?.()},cancel(){},pause(){spoken.at(-1).onend()},resume(){}};
+ const voice=createDirectionVoice(e,U,()=>{},{android:false});voice.play(["Un bilan en euros.","Deuxième partie."]);spoken[0].onboundary({name:"word",charIndex:3});voice.pause();assert.equal(voice.mode,"paused");voice.resume();assert.equal(spoken[1].text,"bilan en euros.");spoken[1].onend();assert.equal(spoken[2].text,"Deuxième partie.");voice.stop();
 });
 
 test("delayed Android voice inventory is awaited and a cancelled request cannot send private text",()=>{

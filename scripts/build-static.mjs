@@ -70,6 +70,7 @@ const files=[
   "assets/client-professional-workspace.js",
   "assets/executive-workspace.js",
   "assets/executive-assistant.js",
+  "assets/executive-direction-voice.js",
   "assets/executive-answer-router.js",
   "assets/executive-question-period.js",
   "assets/executive-voice-input.js",
@@ -229,7 +230,7 @@ const cockpitHtml=fs.readFileSync(path.join(root,"index.html"),"utf8")
 fs.writeFileSync(cockpitPath,cockpitHtml);
 for(const file of ["assets/app.js","assets/cockpit-pro.js","assets/executive-workspace.js","assets/live-finance.js","assets/executive-assistant.js","assets/executive-question-period.js"]){
   const target=path.join(dist,file);
-  const bytes=fs.readFileSync(target,"utf8").replace(/(import\("\.\/[a-zA-Z0-9._-]+\.js)("\))/g,(_all,prefix,suffix)=>prefix+"?v="+publicAssetVersion+suffix).replace(/(from "\.\/executive-(?:answer-router|question-period)\.js)(")/g,(_all,prefix,suffix)=>prefix+"?v="+publicAssetVersion+suffix);
+  const bytes=fs.readFileSync(target,"utf8").replace(/(import\("\.\/[a-zA-Z0-9._-]+\.js)("\))/g,(_all,prefix,suffix)=>prefix+"?v="+publicAssetVersion+suffix).replace(/(from "\.\/executive-(?:answer-router|question-period|direction-voice)\.js)(")/g,(_all,prefix,suffix)=>prefix+"?v="+publicAssetVersion+suffix);
   fs.writeFileSync(target,bytes);
 }
 const shellWorkerPath=path.join(dist,"service-worker.js");
