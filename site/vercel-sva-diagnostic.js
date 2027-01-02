@@ -2,7 +2,7 @@
 ;(()=>{
  const anchor=document.getElementById("simulateur");if(!anchor)return;
  anchor.insertAdjacentHTML("beforeend",`<section id="vercel-sva-diagnostic" class="hero-savings" hidden aria-labelledby="vercel-sva-title">
- <div class="hero-savings-head"><span class="vd-kicker">ANALYSE PERSONNALISÉE <b class="vd-badge">IA V.</b></span><strong id="vercel-sva-title">Votre diagnostic de reversement offert</strong></div>
+ <div class="hero-savings-head"><span class="vd-kicker">ANALYSE PERSONNALISÉE <b class="vd-badge">IA V.</b></span><strong id="vercel-sva-title">Votre diagnostic de reversement offert<time id="vd-date" hidden></time></strong></div>
  <p class="vd-intro">Vous exploitez déjà un numéro SVA ? Mesurez ce que chaque minute vous rapporte réellement et découvrez les points à vérifier avant de changer d’opérateur.</p>
  <form id="vercel-sva-form" autocomplete="off">
   <div class="hero-savings-fields">
@@ -19,6 +19,9 @@
  <div id="vd-result" aria-live="polite" hidden></div>
 </section>`);
  const panel=document.getElementById("vercel-sva-diagnostic");if(!panel)return;
+ const dateNode=document.getElementById("vd-date"),dayFormat=new Intl.DateTimeFormat("fr-FR",{timeZone:"Europe/Paris",day:"numeric",month:"long",year:"numeric"}),isoFormat=new Intl.DateTimeFormat("en-CA",{timeZone:"Europe/Paris",year:"numeric",month:"2-digit",day:"2-digit"});
+ function refreshDate(){const now=new Date(),parts=Object.fromEntries(isoFormat.formatToParts(now).map(x=>[x.type,x.value])),iso=parts.year+"-"+parts.month+"-"+parts.day;if(dateNode.dateTime!==iso){dateNode.dateTime=iso;dateNode.textContent=" au "+dayFormat.format(now);}dateNode.hidden=false;}
+ refreshDate();setInterval(refreshDate,1000*60);document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshDate();});window.addEventListener("pageshow",refreshDate);
  const endpoint="/api/v1/public/vercel-sva-diagnostic",form=document.getElementById("vercel-sva-form"),result=document.getElementById("vd-result"),button=document.getElementById("vd-button");
  const money=new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR",maximumFractionDigits:2});
  const rate=new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR",maximumFractionDigits:4});
