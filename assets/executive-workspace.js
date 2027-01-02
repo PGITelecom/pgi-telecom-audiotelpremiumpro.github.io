@@ -1,4 +1,5 @@
 import {renderWebsiteVisibility,clearWebsiteVisibility} from "./executive-visibility.js";
+import {startCockpitFreshness} from "./cockpit-freshness.js";
 import {engineSection,actionDescription} from "./executive-engine-view.js";
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -84,4 +85,4 @@ export function renderExecutiveWorkspace(c){
  context=c;draw();refresh();
 }
 
-if(typeof window!=="undefined")window.addEventListener("pgi:dir-stale",()=>resetDirection());
+if(typeof window!=="undefined"){window.addEventListener("pgi:dir-stale",()=>resetDirection());startCockpitFreshness(()=>context);}

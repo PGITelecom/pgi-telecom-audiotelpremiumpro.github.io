@@ -566,9 +566,7 @@ qsa(".view").forEach(function(v){v.classList.toggle("active",v.id==="view-"+name
 qsa("[data-view]").forEach(function(b){b.classList.toggle("active",b.getAttribute("data-view")===name);});
 setText("view-title",titles[name]||"Audiotel Premium Pro");
 saveUiPreferences();
-if(!options?.noRender){clearTimeout(state.nav);state.nav=setTimeout(render,0);
-if(RUNTIME.mode==="production"&&state.authUser&&cockpitIdleForRead()&&(!state.lastSyncAt||Date.now()-state.lastSyncAt>=120000))scheduleProductionSync("incremental");
-}
+if(!options?.noRender){clearTimeout(state.nav);state.nav=setTimeout(render,0);}
 if(!(options&&options.noScroll))window.scrollTo({top:0,behavior:"smooth"});
 }
 function setPeriod(period){
@@ -743,28 +741,11 @@ state.pendingSyncMode="dashboard";
 if(shouldSync)syncProductionData({mode:resumeMode});
 else startProductionEvents();
 }
-function cockpitIdleForRead(){
-if(document.hidden||!state.authUser||state.syncInFlight)return false;
-var active=document.activeElement;
-if(active&&active.matches("input,textarea,select,[contenteditable=true]"))return false;
-if(active&&active.closest("#pgi-direction-assistant"))return false;
-if(document.querySelector("#pgi-direction-assistant [aria-pressed=true]")||window.speechSynthesis?.speaking||window.speechSynthesis?.paused)return false;
-if(Array.from(document.querySelectorAll("audio")).some(function(a){return !a.paused&&!a.ended;}))return false;
-return true;
-}
 function startHealthLoop(){
 probeApiHealth();
 setInterval(function(){
 if(!document.hidden)probeApiHealth();
 },30000);
-// Fallback only for a visible, authenticated, read-only view. Existing live
-// events remain the fast path; no new calls while closed or while editing.
-setInterval(function(){
-if(RUNTIME.mode!=="production"||!cockpitIdleForRead()||!["overview","calls","finance","experts","carriers","system","accounting"].includes(state.activeView))return;
-if(state.lastSyncAt&&Date.now()-state.lastSyncAt<300000)return;
-if(state.activeView==="accounting"&&document.querySelector("[data-direct-sva-unit-root]"))return;
-syncProductionData({mode:"incremental"});
-},60000);
 }
 function registerServiceWorker(){
 if(!("serviceWorker" in navigator))return;
