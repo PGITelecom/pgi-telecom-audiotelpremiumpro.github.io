@@ -1,0 +1,36 @@
+// Staff cockpit only. Source periods are independent of telecom date filters.
+const spec=[['ga4','Google Analytics','Audience et parcours','https://analytics.google.com/analytics/web/#/a409520461p556033345/reports/intelligenthome'],['robots','Robots · Vercel','Exploration et intelligences artificielles','https://vercel.com/pgi-telecom/pgi-telecom-audiotelpremiumpro-github-io/observability'],['gsc','Google Search Console','Référencement naturel et indexation','https://search.google.com/search-console/performance/search-analytics?resource_id=sc-domain%3Aaudiotel-premium-pro.com'],['vercel','Vercel','Crédit et consommation technique','https://vercel.com/pgi-telecom/~/usage']];
+const fmt=v=>typeof v==='number'&&Number.isFinite(v)?new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2}).format(v):'N/D';
+const usd=v=>typeof v==='number'&&Number.isFinite(v)?new Intl.NumberFormat('fr-FR',{style:'currency',currency:'USD',currencyDisplay:'narrowSymbol'}).format(v):'N/D';
+const day=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v.split('-').reverse().join('/'):'N/D';
+const time=v=>v&&Number.isFinite(Date.parse(v))?new Intl.DateTimeFormat('fr-FR',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Paris'}).format(new Date(v)):'N/D';
+const labels={yandexbot:'Yandex',bingbot:'Bing',amazonbot:'Amazonbot',gptbot:'GPTBot (OpenAI)','oai-searchbot':'OAI SearchBot (OpenAI)',googlebot:'Googlebot','claude-searchbot':'Claude SearchBot',claudebot:'ClaudeBot',perplexitybot:'PerplexityBot'};
+function el(tag,txt,cls){const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;}
+function metricGrid(rows){const w=el('dl',null,'pgi-vis-grid');for(const [k,v] of rows){const item=el('div');item.append(el('dt',k),el('dd',v));w.append(item);}return w;}
+function subtitle(v){return el('p',v,'pgi-vis-period');}
+function sectionContent(key,o){const box=el('div',null,'pgi-vis-body');const v=o?.data;if(!v){box.append(subtitle('Aucun relevé vérifié disponible.'));return box;}
+ box.append(subtitle('Relevé le '+time(o.observed_at)+(o.stale?' · À actualiser':'')+' (heure de Paris)'));
+ if(key==='ga4'){
+  box.append(subtitle('Aujourd’hui · '+day(v.today_date)),metricGrid([['Utilisateurs actifs',fmt(v.today.active)],['Pages vues',fmt(v.today.views)],['Événements',fmt(v.today.events)],['Événements clés',fmt(v.today.key_events)]]),subtitle('30 dernières minutes à l’heure du relevé : '+fmt(v.realtime_30min)+' utilisateur(s) actif(s).'),subtitle('7 derniers jours terminés · '+day(v.week_from)+' au '+day(v.week_to)),metricGrid([['Utilisateurs actifs',fmt(v.week.active)],['Pages vues',fmt(v.week.views)]]),subtitle('Données GA4 collectées selon le consentement, susceptibles de mise à jour.'));
+ }else if(key==='robots'){
+  box.append(subtitle('Du '+time(v.from)+' au '+time(v.to)),metricGrid([['Requêtes de robots vérifiés',fmt(v.verified_requests)],['Requêtes sans robot identifié',fmt(v.unclassified_requests)]]));
+  const list=el('dl',null,'pgi-vis-list');for(const b of v.bots){const item=el('div');item.append(el('dt',labels[b.name]||b.name),el('dd',fmt(b.requests)));list.append(item);}box.append(list,subtitle('Requêtes du projet Vercel, et non visiteurs uniques. Les robots non identifiés ne sont pas assimilés à des visiteurs.'));
+ }else if(key==='gsc'){
+  box.append(subtitle('Recherche Web · '+day(v.from)+' au '+day(v.to)),metricGrid([['Clics',fmt(v.clicks)],['Impressions',fmt(v.impressions)],['CTR moyen',fmt(v.ctr)+' %'],['Position moyenne',fmt(v.position)]]));
+  if(v.index_date)box.append(subtitle('Indexation au '+day(v.index_date)),metricGrid([['Pages indexées',fmt(v.indexed)],['Pages non indexées',fmt(v.not_indexed)]]));
+ }else if(key==='vercel'){
+  box.append(subtitle('Cycle '+day(v.cycle_from)+' au '+day(v.cycle_to)+' (fin exclusive)'),metricGrid([['Crédit mensuel',usd(v.included_credit_usd)],['Usage valorisé',usd(v.usage_usd)],['Crédit restant estimé',usd(Math.max(0,v.included_credit_usd-v.usage_usd))],['Usage supplémentaire facturé',usd(v.billed_usage_usd)]]),metricGrid([['Mémoire',usd(v.costs.memory)],['Déploiements',usd(v.costs.build)],['Calcul CPU',usd(v.costs.cpu)],['Surveillance',usd(v.costs.observability)],['Autres usages',usd(v.costs.other)]]),subtitle('Le crédit IA Gateway est distinct. Les chiffres de facturation peuvent être consolidés avec retard.'));
+ }return box;
+}
+export function clearWebsiteVisibility(root){root?.querySelector('#pgi-website-visibility')?.remove();}
+export function renderWebsiteVisibility(root,observations){
+ if(!root)return;
+ let panel=root.querySelector('#pgi-website-visibility');
+ if(!panel){
+  if(!document.getElementById('pgi-website-visibility-css')){const css=el('link');css.id='pgi-website-visibility-css';css.rel='stylesheet';const path=new URL('./executive-visibility.css',import.meta.url);path.search=new URL(import.meta.url).search;css.href=path.href;document.head.append(css);}
+  panel=el('section',null,'pgi-vis');panel.id='pgi-website-visibility';panel.setAttribute('aria-label','Audience et visibilité du site');panel.append(el('h3','Audience et visibilité du site'),subtitle('Audiotel Premium Pro · Relevés périodiques vérifiés, indépendants du filtre télécom.'));
+  for(const [key,title,desc,url] of spec){const d=el('details',null,'pgi-vis-details pgi-vis-'+key);d.dataset.source=key;const s=el('summary');const titleGroup=el('span');titleGroup.append(el('strong',title),el('small',desc));s.append(titleGroup,el('span','N/D','pgi-vis-status'));const link=el('a','Ouvrir la source officielle','pgi-vis-link');link.href=url;link.target='_blank';link.rel='noopener noreferrer';d.append(s,el('div',null,'pgi-vis-content'),link);panel.append(d);}
+  root.querySelector('.pgi-exec-links')?.before(panel);if(!panel.isConnected)root.append(panel);
+ }
+ for(const [key] of spec){const d=panel.querySelector('[data-source="'+key+'"]'),o=observations?.[key],stamp=o?o.observed_at+'|'+o.stale:'none';if(d.dataset.version===stamp)continue;d.dataset.version=stamp;d.querySelector('.pgi-vis-status').textContent=o?(o.stale?'À actualiser':'Relevé vérifié'):'N/D';d.querySelector('.pgi-vis-content').replaceChildren(sectionContent(key,o));}
+}

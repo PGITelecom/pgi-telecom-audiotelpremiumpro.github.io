@@ -1,3 +1,4 @@
+import {readWebsiteVisibility} from "./website-visibility.mjs";
 import {collectCustomerOperations} from "./customer-operations-cron.mjs";
 import {COMPETITIVE_AXES} from "./competitive-intelligence.mjs";
 import {compareRecordedEconomics,compareActionRecurrence} from "./autonomous-source-observations.mjs";
@@ -75,9 +76,9 @@ async function readJobs(store){
  });}catch{return {};}
 }
 export async function executiveWorkspace(store,now=new Date()){
- const [review,operations,jobs]=await Promise.all([readJournal(store),collectCustomerOperations(store),readJobs(store)]);
+ const [review,operations,jobs,visibility]=await Promise.all([readJournal(store),collectCustomerOperations(store),readJobs(store),readWebsiteVisibility(store,now)]);
  const {journal,axes,history,outcomes}=review;
- return {schema_version:"pgi-executive-workspace/1",generated_at:now.toISOString(),journal,axes,history,outcomes,operations,
+ return {schema_version:"pgi-executive-workspace/1",generated_at:now.toISOString(),journal,axes,history,outcomes,operations,visibility,
   schedules:{accounting:"Toutes les heures, minute 00 UTC",portability:"Toutes les heures, minute 15 UTC",daily_report:"20 h Europe/Paris, reprise prévue à 21 h"},
   execution_evidence:{daily_report_journal_at:journal?.recorded_at||null,accounting_last_success_at:jobs.accounting?.success||null,portability_last_success_at:jobs.portability?.success||null,jobs},
   // The audit record proves a recorded review, not delivery of the report.

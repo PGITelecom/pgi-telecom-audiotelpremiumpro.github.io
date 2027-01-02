@@ -1,3 +1,4 @@
+import {renderWebsiteVisibility,clearWebsiteVisibility} from "./executive-visibility.js";
 import {engineSection,actionDescription} from "./executive-engine-view.js";
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -52,6 +53,7 @@ function draw(){
  const root=mount();if(!root||!context?.authorized)return;
  root.hidden=false;const s=snapshot,o=s?.operations,j=s?.journal,selected=choices(),metrics=executiveMetrics(context,s);
  updateDirection(root,context,s);
+ if(context.demo)clearWebsiteVisibility(root);else renderWebsiteVisibility(root,s?.visibility);
  $("pgi-exec-context").textContent=context.demo?"Démonstration":("Période : "+context.period+" · "+(context.market||"Tous marchés")+" · synchronisation "+date(context.syncedAt));
  $("pgi-exec-kpis").innerHTML=metrics.filter(x=>selected.includes(x[0])).map(x=>'<div class="pgi-exec-kpi"><span>'+esc(x[1])+'</span><strong>'+esc(x[2])+'</strong><small>'+esc(x[3])+'</small></div>').join("")||"<p>Aucun indicateur sélectionné.</p>";
  const settings=$("pgi-exec-settings");if(!settings.contains(document.activeElement))settings.innerHTML=metrics.map(x=>'<label><input type="checkbox" data-exec-key value="'+esc(x[0])+'" '+(selected.includes(x[0])?"checked":"")+'> '+esc(x[1])+'</label>').join("");
@@ -78,7 +80,7 @@ async function refresh(force=false){
  }catch{if(run===epoch)snapshot=null;}finally{pending=false;if(run===epoch)draw();}
 }
 export function renderExecutiveWorkspace(c){
- if(!c.authorized){resetDirection(true);epoch++;snapshot=null;lastRead=0;context=null;const root=$("executive-workspace");if(root){root.hidden=true;for(const id of ["pgi-exec-kpis","pgi-exec-priorities","pgi-exec-jobs","pgi-exec-engines"])$(id).textContent="";}return;}
+ if(!c.authorized){resetDirection(true);epoch++;snapshot=null;lastRead=0;context=null;const root=$("executive-workspace");if(root){root.hidden=true;clearWebsiteVisibility(root);for(const id of ["pgi-exec-kpis","pgi-exec-priorities","pgi-exec-jobs","pgi-exec-engines"])$(id).textContent="";}return;}
  context=c;draw();refresh();
 }
 

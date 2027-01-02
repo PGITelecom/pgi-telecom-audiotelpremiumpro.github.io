@@ -1,0 +1,40 @@
+// Read-only, bounded presentation of independently collected business metrics.
+// This is an observation journal, not a Google/Vercel API client.
+const DOMAIN="audiotel-premium-pro.com";
+export const VISIBILITY_SOURCES=Object.freeze({ga4:"556033345",gsc:"sc-domain:audiotel-premium-pro.com",robots:"prj_Qjf77bDx4QwOcaV2yPKfUVv9TE0q",vercel:"team_GhbILdoZUN5puKJdrKp5nPQg"});
+const schema="pgi-cockpit-visibility/1";
+const count=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e12;
+const finite=(v,max=1e9)=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=max;
+const day=v=>typeof v==="string"&&/^20\d\d-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+const stamp=v=>typeof v==="string"&&/^20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(v)&&Number.isFinite(Date.parse(v));
+const dates=(a,b)=>day(a)&&day(b)&&a<=b;
+const counts=(d,ks)=>d&&ks.every(k=>count(d[k]));
+const pick=(d,ks)=>Object.fromEntries(ks.map(k=>[k,d[k]]));
+const costs=["memory","build","cpu","observability","other"];
+export function normalizeVisibilityObservation(row,now=new Date()){
+ const s=row?.entity_id,d=row?.details;
+ if(!Object.hasOwn(VISIBILITY_SOURCES,s)||d?.schema_version!==schema||d.domain!==DOMAIN||d.source!==s||d.source_id!==VISIBILITY_SOURCES[s]||!stamp(d.observed_at)||Date.parse(d.observed_at)>now.getTime()+60000)return null;
+ const v=d.data;let data=null;
+ if(s==="ga4"&&day(v?.today_date)&&counts(v?.today,["active","views","events","key_events"])&&dates(v?.week_from,v?.week_to)&&counts(v?.week,["active","views"])&&count(v?.realtime_30min)){
+  data={today_date:v.today_date,today:pick(v.today,["active","views","events","key_events"]),week_from:v.week_from,week_to:v.week_to,week:pick(v.week,["active","views"]),realtime_30min:v.realtime_30min};
+ }else if(s==="gsc"&&dates(v?.from,v?.to)&&counts(v,["clicks","impressions"])&&finite(v.ctr,100)&&finite(v.position,10000)){
+  data=pick(v,["from","to","clicks","impressions","ctr","position"]);
+  if(day(v.index_date)&&counts(v,["indexed","not_indexed"]))Object.assign(data,pick(v,["index_date","indexed","not_indexed"]));
+ }else if(s==="robots"&&stamp(v?.from)&&stamp(v?.to)&&Date.parse(v.from)<Date.parse(v.to)&&Date.parse(v.to)<=Date.parse(d.observed_at)+60000&&Array.isArray(v.bots)&&v.bots.length<=100&&count(v.unclassified_requests)){
+  const names=new Set();let valid=true;const bots=[];
+  for(const b of v.bots){if(typeof b?.name!=="string"||!/^[a-z0-9._-]{1,60}$/i.test(b.name)||names.has(b.name.toLowerCase())||!count(b.requests)){valid=false;break;}names.add(b.name.toLowerCase());if(b.requests>0)bots.push({name:b.name.toLowerCase(),requests:b.requests});}
+  if(valid)data={from:v.from,to:v.to,unclassified_requests:v.unclassified_requests,bots:bots.sort((a,b)=>b.requests-a.requests||a.name.localeCompare(b.name)),verified_requests:bots.reduce((a,b)=>a+b.requests,0)};
+ }else if(s==="vercel"&&dates(v?.cycle_from,v?.cycle_to)&&finite(v?.included_credit_usd,1e6)&&finite(v?.usage_usd)&&finite(v?.billed_usage_usd)&&v?.costs&&costs.every(k=>finite(v.costs[k]))&&Math.abs(costs.reduce((a,k)=>a+v.costs[k],0)-v.usage_usd)<0.02){
+  data={...pick(v,["cycle_from","cycle_to","included_credit_usd","usage_usd","billed_usage_usd"]),costs:pick(v.costs,costs)};
+ }
+ if(!data)return null;
+ return {source:s,observed_at:d.observed_at,stale:now.getTime()-Date.parse(d.observed_at)>26*3600000,data};
+}
+export async function readWebsiteVisibility(store,now=new Date()){
+ if(typeof store?.readSql?.begin!=="function")return {};
+ try{return await store.readSql.begin("read only",async tx=>{
+  await tx.unsafe("SET LOCAL statement_timeout = '1500ms'");
+  const rows=await tx.unsafe("SELECT DISTINCT ON (entity_id) entity_id,details FROM audit_log WHERE entity_type='website_visibility' AND action='platform.visibility.snapshot' AND entity_id IN ('ga4','gsc','robots','vercel') ORDER BY entity_id,occurred_at DESC,id DESC");
+  const out={};for(const row of rows){const o=normalizeVisibilityObservation(row,now);if(o)out[o.source]=o;}return out;
+ });}catch{return {};}
+}
