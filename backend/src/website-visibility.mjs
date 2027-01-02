@@ -32,7 +32,22 @@ export function normalizeVisibilityObservation(row,now=new Date()){
  }else if(s==="robots"&&stamp(v?.from)&&stamp(v?.to)&&Date.parse(v.from)<Date.parse(v.to)&&Date.parse(v.to)<=Date.parse(d.observed_at)+60000&&Array.isArray(v.bots)&&v.bots.length<=100&&count(v.unclassified_requests)){
   const names=new Set();let valid=true;const bots=[];
   for(const b of v.bots){if(typeof b?.name!=="string"||!/^[a-z0-9._-]{1,60}$/i.test(b.name)||names.has(b.name.toLowerCase())||!count(b.requests)){valid=false;break;}names.add(b.name.toLowerCase());if(b.requests>0)bots.push({name:b.name.toLowerCase(),requests:b.requests});}
-  if(valid)data={from:v.from,to:v.to,unclassified_requests:v.unclassified_requests,bots:bots.sort((a,b)=>b.requests-a.requests||a.name.localeCompare(b.name)),verified_requests:bots.reduce((a,b)=>a+b.requests,0)};
+  if(valid){
+   data={from:v.from,to:v.to,unclassified_requests:v.unclassified_requests,bots:bots.sort((a,b)=>b.requests-a.requests||a.name.localeCompare(b.name)),verified_requests:bots.reduce((a,b)=>a+b.requests,0)};
+   // Only expose complete, reconciled, provider-observed time buckets, never inferred timestamps.
+   if(v.bucket_minutes===5&&Array.isArray(v.passages)&&v.passages.length<=1500){
+    const totals=new Map(bots.map(b=>[b.name,0])),keys=new Set(),passages=[];
+    let complete=true;
+    for(const p of v.passages){
+     const t=Date.parse(p?.from),name=p?.name,key=name+'|'+t;
+     if(!totals.has(name)||!stamp(p?.from)||t%300000!==0||t<Date.parse(v.from)||t+300000>Date.parse(v.to)||!count(p.requests)||p.requests===0||keys.has(key)){complete=false;break;}
+     keys.add(key);totals.set(name,totals.get(name)+p.requests);passages.push(pick(p,['name','from','requests']));
+    }
+    if(complete&&bots.every(b=>totals.get(b.name)===b.requests)){
+     data.bucket_minutes=5;data.passages=passages.sort((a,b)=>Date.parse(b.from)-Date.parse(a.from)||a.name.localeCompare(b.name));
+    }
+   }
+  }
  }else if(s==="vercel"&&dates(v?.cycle_from,v?.cycle_to)&&finite(v?.included_credit_usd,1e6)&&finite(v?.usage_usd)&&finite(v?.billed_usage_usd)&&v?.costs&&costs.every(k=>finite(v.costs[k]))&&Math.abs(costs.reduce((a,k)=>a+v.costs[k],0)-v.usage_usd)<0.02){
   data={...pick(v,["cycle_from","cycle_to","included_credit_usd","usage_usd","billed_usage_usd"]),costs:pick(v.costs,costs)};
  }

@@ -9,3 +9,7 @@ L'action `platform.visibility.snapshot` dans `audit_log` est réservée au type 
 ## Requêtes de recherche Google
 
 Le relevé GSC ajoute `query_total` (nombre de lignes annoncées par Google) et `queries` (maximum 100 objets `{query,clicks,impressions}`, même période et propriété que les totaux). Les recherches visibles sont triées par clics puis impressions. Les expressions contenant des données personnelles sont exclues avant stockage. Une liste absente est distincte d'une liste vide ; ne jamais déduire les requêtes anonymisées des totaux. Conserver le relevé précédent si le tableau des requêtes n'a pas été vérifié.
+
+## Horaires de passage des robots
+
+Les relevés robots peuvent inclure `bucket_minutes:5` et `passages` : créneaux UTC réels de cinq minutes, nom du robot vérifié et nombre de requêtes. Les créneaux sont complets et réconciliés avec les totaux de chaque robot ; aucun horaire individuel inféré. Le cockpit affiche le dernier créneau et permet de déplier l'historique en heure de Paris. Les relevés anciens ou agrégés seuls restent compatibles, sans heure inventée.

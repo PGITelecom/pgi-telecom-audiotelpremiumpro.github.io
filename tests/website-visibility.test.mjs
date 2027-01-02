@@ -19,3 +19,14 @@ test('GSC search phrases use verified query totals, sorted by clicks then impres
  }
  assert.deepEqual(normalize(row('gsc',{...gsc,query_total:0,queries:[]}),now).data.queries,[]);
 });
+
+test('verified bot intervals reconcile with observed aggregate counts and exclude extra fields',()=>{
+ const data={...bot,to:'2027-01-02T03:05:00Z',bots:[{name:'googlebot',requests:3},{name:'gptbot',requests:1}],bucket_minutes:5,
+  passages:[{name:'googlebot',from:'2027-01-02T01:00:00Z',requests:1,ip:'private'},{name:'googlebot',from:'2027-01-02T02:05:00Z',requests:2},{name:'gptbot',from:'2027-01-02T01:15:00Z',requests:1}]};
+ const valid=normalize(row('robots',data),now).data;
+ assert.equal(valid.bucket_minutes,5);assert.equal(valid.passages.length,3);assert.equal(valid.passages[0].from,'2027-01-02T02:05:00Z');assert.doesNotMatch(JSON.stringify(valid),/private/);
+ for(const bad of [{...data,passages:data.passages.slice(1)},{...data,passages:[...data.passages,data.passages[0]]},{...data,passages:[{...data.passages[0],from:'2027-01-02T01:01:00Z'},...data.passages.slice(1)]},{...data,passages:[{...data.passages[0],from:'2027-01-02T03:05:00Z'},...data.passages.slice(1)]},{...data,passages:[{...data.passages[0],name:'unknown'},...data.passages.slice(1)]}]){
+  const result=normalize(row('robots',bad),now).data;assert.equal(result.passages,undefined);assert.equal(result.verified_requests,4);
+ }
+ assert.equal(normalize(row('robots',bot),now).data.passages,undefined);
+});
