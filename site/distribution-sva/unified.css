@@ -614,7 +614,7 @@ body.home-page.ds-unified .hero-lead-simple{
  box-sizing:border-box!important;width:min(100%,1260px)!important;max-width:1260px!important;
  margin:0 auto!important;padding:clamp(23px,3vw,35px) clamp(20px,3.4vw,45px)!important;
  font-family:Inter,"Segoe UI Variable","Segoe UI",system-ui,sans-serif!important;
- color:#fffaf8!important;font-size:clamp(20px,2.42vw,30px)!important;
+ color:#cdb8a8!important;font-size:clamp(20px,2.42vw,30px)!important;
  line-height:1.45!important;font-weight:600!important;letter-spacing:-.018em;
 }
 body.home-page.ds-unified .hero-actions,
