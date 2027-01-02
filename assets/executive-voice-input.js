@@ -1,7 +1,7 @@
 /* Private hold-to-talk dictation. No recording/upload by the application. */
 export function createQuestionDictation(Recognition,onText,onStatus,canUse=()=>true,clock={setTimeout,clearTimeout}){
  let active=null;
- const clear=s=>{for(const t of [s.limit,s.retry,s.flush])clock.clearTimeout(t)};
+ const clear=s=>{for(const t of [s.initial,s.limit,s.retry,s.flush])clock.clearTimeout(t)};
  const text=s=>[...s.parts,s.final,s.partial].filter(Boolean).join(" ").trim().slice(0,500);
  function complete(send,message="Microphone arrêté."){
   const s=active;if(!s)return;active=null;clear(s);const q=send&&canUse()?text(s):"";
@@ -23,7 +23,7 @@ export function createQuestionDictation(Recognition,onText,onStatus,canUse=()=>t
   r.onresult=e=>{
    if(!valid())return;if(!canUse()){stop();return;}
    const final=[],partial=[];for(let i=0;i<e.results.length;i++){const row=e.results[i],t=row[0]?.transcript?.trim();if(t)(row.isFinal?final:partial).push(t);}
-   s.final=final.join(" ");s.partial=partial.join(" ");
+   s.final=final.join(" ");s.partial=partial.join(" ");if(text(s)){s.started=true;clock.clearTimeout(s.initial);}
   };
   r.onerror=e=>{if(!valid())return;if(e.error==="no-speech"||e.error==="aborted")return;
    const message=({"not-allowed":"Microphone bloqué. Appuyez sur Activer / vérifier le microphone, puis réessayez.","service-not-allowed":"La dictée de ce navigateur est indisponible.","audio-capture":"Microphone indisponible.",network:"La reconnaissance vocale est momentanément indisponible."})[e.error]||"Dictée interrompue.";
@@ -32,7 +32,11 @@ export function createQuestionDictation(Recognition,onText,onStatus,canUse=()=>t
   };
   r.onend=()=>{if(!valid())return;if(!canUse()){stop();return;}
    if(s.released){complete(true,"Aucune parole reconnue.");return;}
-   if(s.mode==="tap"){park(s,text(s)?"La dictée est en pause. Terminez pour envoyer ou reprenez.":"Aucune parole reconnue. Vous pouvez reprendre.");return;}
+   if(s.mode==="tap"){
+    const part=[s.final,s.partial].filter(Boolean).join(" ");if(part)s.parts.push(part);s.final=s.partial="";s.r=null;s.started=false;
+    onStatus("listening",text(s)?"Question conservée. Reprise de l’écoute…":"En attente de votre voix. Reprise de l’écoute…");
+    s.retry=clock.setTimeout(()=>listen(s),750);return;
+   }
    const part=[s.final,s.partial].filter(Boolean).join(" ");if(part)s.parts.push(part);s.final=s.partial="";s.r=null;s.started=false;
    s.retry=clock.setTimeout(()=>listen(s),250);
   };
@@ -41,6 +45,7 @@ export function createQuestionDictation(Recognition,onText,onStatus,canUse=()=>t
  function start(mode="hold"){
   if(!canUse()||active)return false;if(!Recognition){onStatus("idle","Dictée non disponible. Utilisez le microphone du clavier.");return false;}
   const s={r:null,parts:[],final:"",partial:"",released:false,started:false,attempts:0,mode};active=s;
+  s.initial=clock.setTimeout(()=>{if(active===s&&!text(s))complete(false,"Aucune parole reconnue après 35 s. Appuyez sur Parler pour réessayer.");},35000);
   s.limit=clock.setTimeout(()=>{if(active===s)complete(false,"Durée maximale atteinte (75 s). Lancez une nouvelle dictée.");},75000);
   onStatus("listening","Activation du microphone… Autorisez-le si demandé.");listen(s);return active===s;
  }
@@ -101,8 +106,8 @@ export function attachAssistantVoice(form,options){
  const controls=el("div");controls.className="pgi-assistant-vocal-controls";
  const speak=el("button","Maintenez pour parler à l’assistant");speak.type="button";speak.className="secondary-btn pgi-push-to-talk";speak.setAttribute("aria-pressed","false");
  const end=btn("Annuler la dictée",()=>cancel());end.disabled=true;
- let permissionEpoch=0,authorizing=false,mode="",microReady=false,permissionTimer;
- const cancel=()=>{permissionEpoch++;clearTimeout(permissionTimer);if(authorizing){status.textContent="Autorisation annulée.";tap.textContent="Parler à l’assistant";}authorizing=false;hold.clear();dictation.stop();enable.disabled=false;end.disabled=true};
+ let permissionEpoch=0,authorizing=false,mode="",microReady=false,permissionTimer;const clock=options.clock||{setTimeout,clearTimeout};
+ const cancel=()=>{permissionEpoch++;clock.clearTimeout(permissionTimer);if(authorizing){status.textContent="Autorisation annulée.";tap.textContent="Parler à l’assistant";}authorizing=false;hold.clear();dictation.stop();enable.disabled=false;end.disabled=true};
  const read=btn("Écouter la réponse de l’assistant",()=>{cancel();options.read()});read.disabled=true;
  const pause=btn("Pause",()=>options.pause()),resume=btn("Reprendre",()=>options.resume()),stop=btn("Arrêter la lecture",()=>options.stop());pause.disabled=resume.disabled=stop.disabled=true;
  const enable=btn("Activer / vérifier le microphone",()=>authorize(false));enable.classList.add("pgi-voice-help");
@@ -119,14 +124,14 @@ export function attachAssistantVoice(form,options){
   if(authorizing)return;if(dictation.active)cancel();
   const media=window.navigator?.mediaDevices;
   if(!media?.getUserMedia){status.textContent="Autorisez le microphone dans les paramètres du navigateur, puis maintenez le bouton.";return}
-  const own=++permissionEpoch;authorizing=true;enable.disabled=true;end.disabled=false;if(startAfter)tap.textContent="Annuler la demande micro";status.textContent="Autorisez le microphone dans la fenêtre du navigateur.";permissionTimer=setTimeout(()=>{if(own!==permissionEpoch)return;cancel();status.textContent="Le navigateur ne répond pas. Vérifiez le microphone ou utilisez le clavier."},15000);
+  const own=++permissionEpoch;authorizing=true;enable.disabled=true;end.disabled=false;if(startAfter)tap.textContent="Annuler la demande micro";status.textContent="Autorisez le microphone dans la fenêtre du navigateur.";permissionTimer=clock.setTimeout(()=>{if(own!==permissionEpoch)return;cancel();status.textContent="Le navigateur ne répond pas. Vérifiez le microphone ou utilisez le clavier."},15000);
   try{const stream=await media.getUserMedia({audio:true});stream.getTracks().forEach(t=>t.stop());
-   if(own===permissionEpoch){microReady=true;clearTimeout(permissionTimer);authorizing=false;enable.disabled=false;end.disabled=true;tap.textContent="Parler à l’assistant";if(startAfter&&options.canUse()){begin("tap");return}status.textContent="Microphone prêt. Appuyez sur Parler à l’assistant pour démarrer.";}
+   if(own===permissionEpoch){microReady=true;clock.clearTimeout(permissionTimer);authorizing=false;enable.disabled=false;end.disabled=true;tap.textContent="Parler à l’assistant";if(startAfter&&options.canUse()){microReady=false;if(!begin("tap"))microReady=true;return}status.textContent="Microphone prêt. Appuyez sur Parler à l’assistant pour démarrer.";}
   }catch(e){if(own===permissionEpoch){microReady=false;keypad.hidden=false;status.textContent=e.name==="NotAllowedError"?"Microphone interdit. Autorisez-le dans les paramètres de ce site et vérifiez les permissions Android.":"Microphone momentanément inaccessible. Réessayez."}}
-  finally{if(own===permissionEpoch){clearTimeout(permissionTimer);authorizing=false;enable.disabled=false;end.disabled=!dictation.active;if(!dictation.active)tap.textContent="Parler à l’assistant"}}
+  finally{if(own===permissionEpoch){clock.clearTimeout(permissionTimer);authorizing=false;enable.disabled=false;end.disabled=!dictation.active;if(!dictation.active)tap.textContent="Parler à l’assistant"}}
  }
  const dictation=createQuestionDictation(Recognition,q=>{if(options.canUse())options.question(q)},(state,msg)=>{
-  if(state==="idle"){hold.clear();mode="";}
+  if(state==="idle"){hold.clear();mode="";microReady=false;}
   const busy=state!=="idle",tapping=busy&&mode==="tap",stopping=state==="stopping";
   status.textContent=tapping&&msg.startsWith("Je vous écoute")?"Je vous écoute… Appuyez sur Terminer pour envoyer.":msg;
   speak.textContent=busy&&mode==="hold"?(stopping?"Finalisation…":"Relâchez pour envoyer"):"Maintenez pour parler à l’assistant";
@@ -134,12 +139,12 @@ export function attachAssistantVoice(form,options){
   speak.setAttribute("aria-pressed",String(busy&&mode==="hold"&&!stopping));tap.setAttribute("aria-pressed",String(tapping&&!stopping));
   speak.disabled=stopping||tapping;tap.disabled=stopping||(busy&&!tapping);end.disabled=!busy;enable.disabled=authorizing;
   continueDictation.hidden=state!=="waiting"||!tapping;
- },options.canUse);
+ },options.canUse,clock);
  function begin(kind){
   if(!Recognition){status.textContent="Dictée intégrée indisponible. Appuyez pour utiliser le clavier.";return false}
   if(!options.canUse()){status.textContent="Le cockpit est en cours d’actualisation. Réessayez dans quelques instants.";return false}
   if(authorizing){status.textContent="Autorisation du microphone en cours…";return false}
-  if(dictation.active)return false;mode=kind;try{options.stop()}catch{}return dictation.start(kind);
+  if(dictation.active)return false;microReady=false;mode=kind;try{options.stop()}catch{}return dictation.start(kind);
  }
  const hold=bindPushToTalk(speak,()=>begin("hold"),()=>dictation.finish(),()=>dictation.stop(),recent=>{if(!Recognition)keyboard();else if(!recent&&!dictation.active)status.textContent="Maintenez le bouton, ou choisissez Parler à l’assistant (clic simple)."});
  if(!Recognition){notice.textContent="Ce navigateur ne prend pas en charge la dictée intégrée. Utilisez le microphone du clavier.";speak.textContent="Dicter avec le clavier";tap.hidden=enable.hidden=keypad.hidden=true;status.textContent="Appuyez sur Dicter avec le clavier.";}
