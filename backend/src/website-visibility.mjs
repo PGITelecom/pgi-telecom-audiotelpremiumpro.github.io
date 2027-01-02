@@ -1,7 +1,7 @@
 // Read-only, bounded presentation of independently collected business metrics.
 // This is an observation journal, not a Google/Vercel API client.
 const DOMAIN="audiotel-premium-pro.com";
-export const VISIBILITY_SOURCES=Object.freeze({ga4:"556033345",gsc:"sc-domain:audiotel-premium-pro.com",robots:"prj_Qjf77bDx4QwOcaV2yPKfUVv9TE0q",vercel:"team_GhbILdoZUN5puKJdrKp5nPQg"});
+export const VISIBILITY_SOURCES=Object.freeze({ga4:"556033345",gsc:"sc-domain:audiotel-premium-pro.com",gsc_ai:"sc-domain:audiotel-premium-pro.com",robots:"prj_Qjf77bDx4QwOcaV2yPKfUVv9TE0q",vercel:"team_GhbILdoZUN5puKJdrKp5nPQg"});
 const schema="pgi-cockpit-visibility/1";
 const count=v=>Number.isSafeInteger(v)&&v>=0&&v<=1e12;
 const finite=(v,max=1e9)=>typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=max;
@@ -29,6 +29,18 @@ export function normalizeVisibilityObservation(row,now=new Date()){
    if(valid){data.queries=queries.sort((a,b)=>b.clicks-a.clicks||b.impressions-a.impressions||a.query.localeCompare(b.query,"fr"));data.query_total=v.query_total;}
   }
   if(day(v.index_date)&&counts(v,["indexed","not_indexed"]))Object.assign(data,pick(v,["index_date","indexed","not_indexed"]));
+ }else if(s==="gsc_ai"&&v?.report==="web_text_generative_ai"&&dates(v.from,v.to)&&Date.parse(v.to)<=Date.parse(d.observed_at)&&counts(v,["clicks","impressions"])&&v.clicks<=v.impressions&&finite(v.ctr,100)){
+  data=pick(v,["report","from","to","clicks","impressions","ctr"]);
+  // This report exposes no search phrases or positions; allow only observed aggregate dimensions.
+  for(const [key,field,valid] of [
+   ["countries","name",x=>typeof x==="string"&&x.length<=100&&/^[\p{L}\p{M}][\p{L}\p{M} .'’()-]*$/u.test(x)],
+   ["pages","path",x=>typeof x==="string"&&x.length<=240&&/^\/[a-z0-9._~%/-]*$/i.test(x)&&!x.startsWith("//")],
+   ["devices","name",x=>["Mobile","Ordinateur","Tablette"].includes(x)]
+  ]){
+   const rows=v[key];if(!Array.isArray(rows)||rows.length>100)continue;
+   const seen=new Set();let c=0,i=0;
+   if(rows.every(r=>{if(!valid(r?.[field])||seen.has(r[field])||!counts(r,["clicks","impressions"])||r.clicks>r.impressions)return false;seen.add(r[field]);c+=r.clicks;i+=r.impressions;return c<=v.clicks&&i<=v.impressions;}))data[key]=rows.map(r=>pick(r,[field,"clicks","impressions"])).sort((a,b)=>b.impressions-a.impressions||b.clicks-a.clicks||a[field].localeCompare(b[field],"fr"));
+  }
  }else if(s==="robots"&&stamp(v?.from)&&stamp(v?.to)&&Date.parse(v.from)<Date.parse(v.to)&&Date.parse(v.to)<=Date.parse(d.observed_at)+60000&&Array.isArray(v.bots)&&v.bots.length<=100&&count(v.unclassified_requests)){
   const names=new Set();let valid=true;const bots=[];
   for(const b of v.bots){if(typeof b?.name!=="string"||!/^[a-z0-9._-]{1,60}$/i.test(b.name)||names.has(b.name.toLowerCase())||!count(b.requests)){valid=false;break;}names.add(b.name.toLowerCase());if(b.requests>0)bots.push({name:b.name.toLowerCase(),requests:b.requests});}
@@ -58,7 +70,7 @@ export async function readWebsiteVisibility(store,now=new Date()){
  if(typeof store?.readSql?.begin!=="function")return {};
  try{return await store.readSql.begin("read only",async tx=>{
   await tx.unsafe("SET LOCAL statement_timeout = '1500ms'");
-  const rows=await tx.unsafe("SELECT DISTINCT ON (entity_id) entity_id,details FROM audit_log WHERE entity_type='website_visibility' AND action='platform.visibility.snapshot' AND entity_id IN ('ga4','gsc','robots','vercel') ORDER BY entity_id,occurred_at DESC,id DESC");
+  const rows=await tx.unsafe("SELECT DISTINCT ON (entity_id) entity_id,details FROM audit_log WHERE entity_type='website_visibility' AND action='platform.visibility.snapshot' AND entity_id IN ('ga4','gsc','gsc_ai','robots','vercel') ORDER BY entity_id,occurred_at DESC,id DESC");
   const out={};for(const row of rows){const o=normalizeVisibilityObservation(row,now);if(o)out[o.source]=o;}return out;
  });}catch{return {};}
 }

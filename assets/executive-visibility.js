@@ -17,7 +17,21 @@ function queryTable(v){
  const head=el('thead'),tr=el('tr');for(const label of ['Requête','Clics','Impressions']){const th=el('th',label);th.scope='col';tr.append(th);}head.append(tr);table.append(head);
  const body=el('tbody');for(const q of v.queries){const row=el('tr');const name=el('th',q.query);name.scope='row';row.append(name,el('td',fmt(q.clicks),q.clicks?'pgi-vis-clicked':''),el('td',fmt(q.impressions)));body.append(row);}table.append(body);section.append(table,subtitle('Google masque certaines requêtes : les totaux de cette liste peuvent être inférieurs aux totaux du site.'));return section;
 }
-function sectionContent(key,o){const box=el('div',null,'pgi-vis-body');const v=o?.data;if(!v){box.append(subtitle('Aucun relevé vérifié disponible.'));return box;}
+function aiReport(o){
+ const box=el('div',null,'pgi-vis-ai'),v=o?.data;
+ if(!v){box.append(subtitle('IA générative Google · Aucun relevé vérifié disponible.'));return box;}
+ const details=el('details',null,'pgi-vis-history');
+ details.append(el('summary','IA générative Google : '+(v.impressions?'Présence confirmée':'Aucune impression relevée')+' · '+fmt(v.impressions)+' impr. · '+fmt(v.clicks)+' clic(s)'));
+ details.append(subtitle('CTR : '+fmt(v.ctr)+' %. Requêtes et positions non fournies dans ce rapport Google.'));
+ for(const [key,label,field] of [['countries','Pays','name'],['pages','Pages','path'],['devices','Appareils','name']]){
+  if(!Array.isArray(v[key]))continue;
+  details.append(el('strong',label+' ('+fmt(v[key].length)+')'));
+  for(const r of v[key])details.append(el('p',r[field]+' · '+fmt(r.impressions)+' impr. · '+fmt(r.clicks)+' clic(s)'));
+ }
+ box.append(details,subtitle('Google Search Console · IA générative (texte Web) · '+day(v.from)+' au '+day(v.to)+' · Relevé '+time(o.observed_at)+(o.stale?' · À actualiser':'')));
+ return box;
+}
+function sectionContent(key,o,ai){const box=el('div',null,'pgi-vis-body');const v=o?.data;if(!v){box.append(subtitle('Aucun relevé vérifié disponible.'));if(key==='gsc')box.append(aiReport(ai));return box;}
  box.append(subtitle('Relevé le '+time(o.observed_at)+(o.stale?' · À actualiser':'')+' (heure de Paris)'));
  if(key==='ga4'){
   box.append(subtitle('Aujourd’hui · '+day(v.today_date)),metricGrid([['Utilisateurs actifs',fmt(v.today.active)],['Pages vues',fmt(v.today.views)],['Événements',fmt(v.today.events)],['Événements clés',fmt(v.today.key_events)]]),subtitle('30 dernières minutes à l’heure du relevé : '+fmt(v.realtime_30min)+' utilisateur(s) actif(s).'),subtitle('7 derniers jours terminés · '+day(v.week_from)+' au '+day(v.week_to)),metricGrid([['Utilisateurs actifs',fmt(v.week.active)],['Pages vues',fmt(v.week.views)]]),subtitle('Données GA4 collectées selon le consentement, susceptibles de mise à jour.'));
@@ -26,7 +40,7 @@ function sectionContent(key,o){const box=el('div',null,'pgi-vis-body');const v=o
   const list=el('dl',null,'pgi-vis-list');for(const b of v.bots){const item=el('div');const name=el('dt',labels[b.name]||b.name),dd=el('dd',fmt(b.requests));const hits=v.passages?.filter(p=>p.name===b.name);if(hits?.length){const history=el('details',null,'pgi-vis-history');const slot=p=>time(p.from)+' – '+time(new Date(Date.parse(p.from)+300000).toISOString()).split(' ').at(-1);history.append(el('summary',slot(hits[0])));for(const p of hits)history.append(el('p',slot(p)+' · '+fmt(p.requests)+' req.'));dd.append(history);}item.append(name,dd);list.append(item);}box.append(list,subtitle(v.passages?'Dernier passage et historique par créneau réel de 5 min, heure de Paris.':'Horaires non disponibles dans ce relevé.'),subtitle('Requêtes du projet Vercel, et non visiteurs uniques. Les robots non identifiés ne sont pas assimilés à des visiteurs.'));
  }else if(key==='gsc'){
   box.append(subtitle('Recherche Web · '+day(v.from)+' au '+day(v.to)),metricGrid([['Clics',fmt(v.clicks)],['Impressions',fmt(v.impressions)],['CTR moyen',fmt(v.ctr)+' %'],['Position moyenne',fmt(v.position)]]));
-  box.append(queryTable(v));
+  box.append(aiReport(ai),queryTable(v));
   if(v.index_date)box.append(subtitle('Indexation au '+day(v.index_date)),metricGrid([['Pages indexées',fmt(v.indexed)],['Pages non indexées',fmt(v.not_indexed)]]));
  }else if(key==='vercel'){
   box.append(subtitle('Cycle '+day(v.cycle_from)+' au '+day(v.cycle_to)+' (fin exclusive)'),metricGrid([['Crédit mensuel',usd(v.included_credit_usd)],['Usage valorisé',usd(v.usage_usd)],['Crédit restant estimé',usd(Math.max(0,v.included_credit_usd-v.usage_usd))],['Usage supplémentaire facturé',usd(v.billed_usage_usd)]]),metricGrid([['Mémoire',usd(v.costs.memory)],['Déploiements',usd(v.costs.build)],['Calcul CPU',usd(v.costs.cpu)],['Surveillance',usd(v.costs.observability)],['Autres usages',usd(v.costs.other)]]),subtitle('Le crédit IA Gateway est distinct. Les chiffres de facturation peuvent être consolidés avec retard.'));
@@ -42,5 +56,5 @@ export function renderWebsiteVisibility(root,observations){
   for(const [key,title,desc,url] of spec){const d=el('details',null,'pgi-vis-details pgi-vis-'+key);d.dataset.source=key;const s=el('summary');const titleGroup=el('span');titleGroup.append(el('strong',title),el('small',desc));s.append(titleGroup,el('span','N/D','pgi-vis-status'));const link=el('a','Ouvrir la source officielle','pgi-vis-link');link.href=url;link.target='_blank';link.rel='noopener noreferrer';d.append(s,el('div',null,'pgi-vis-content'),link);panel.append(d);}
   root.querySelector('.pgi-exec-links')?.before(panel);if(!panel.isConnected)root.append(panel);
  }
- for(const [key] of spec){const d=panel.querySelector('[data-source="'+key+'"]'),o=observations?.[key],stamp=o?o.observed_at+'|'+o.stale:'none';if(d.dataset.version===stamp)continue;d.dataset.version=stamp;d.querySelector('.pgi-vis-status').textContent=o?(o.stale?'À actualiser':'Relevé vérifié'):'N/D';d.querySelector('.pgi-vis-content').replaceChildren(sectionContent(key,o));}
+ for(const [key] of spec){const d=panel.querySelector('[data-source="'+key+'"]'),o=observations?.[key],ai=key==='gsc'?observations?.gsc_ai:null,stamp=(o?o.observed_at+'|'+o.stale:'none')+(ai?'|'+ai.observed_at+'|'+ai.stale:'');if(d.dataset.version===stamp)continue;d.dataset.version=stamp;d.querySelector('.pgi-vis-status').textContent=o?(o.stale?'À actualiser':'Relevé vérifié'):'N/D';d.querySelector('.pgi-vis-content').replaceChildren(sectionContent(key,o,ai));}
 }

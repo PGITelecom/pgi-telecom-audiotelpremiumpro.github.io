@@ -30,3 +30,48 @@ test('verified bot intervals reconcile with observed aggregate counts and exclud
  }
  assert.equal(normalize(row('robots',bot),now).data.passages,undefined);
 });
+
+test('Google generative AI report is an independent, bounded aggregate snapshot',()=>{
+ const ai={report:'web_text_generative_ai',from:'2026-12-04',to:'2026-12-31',clicks:0,impressions:44,ctr:0,
+  countries:[{name:'France',clicks:0,impressions:41},{name:'Maroc',clicks:0,impressions:2},{name:'Belgique',clicks:0,impressions:1}],
+  pages:[{path:'/solutions-audiotel/',clicks:0,impressions:26,extra:'private'}],devices:[{name:'Mobile',clicks:0,impressions:11}],
+  queries:[{query:'fabricated'}],position:1};
+ const o=normalize(row('gsc_ai',ai),now);assert.equal(o.data.impressions,44);assert.equal(o.data.pages[0].impressions,26);
+ assert.doesNotMatch(JSON.stringify(o),/fabricated|private|position/);
+ assert.equal(normalize(row('gsc_ai',{...ai,report:'web'}),now),null);
+ assert.equal(normalize(row('gsc_ai',ai,{domain:'pgi-estate.com'}),now),null);
+ assert.equal(normalize(row('gsc_ai',{...ai,clicks:45}),now),null);
+ assert.equal(normalize(row('gsc_ai',{...ai,pages:[{path:'//example.com',clicks:0,impressions:1}]}),now).data.pages,undefined);
+ assert.equal(normalize(row('gsc_ai',{...ai,countries:[{name:'France',clicks:0,impressions:45}]}),now).data.countries,undefined);
+ assert.deepEqual(normalize(row('gsc_ai',{...ai,impressions:0,countries:[],pages:[],devices:[]}),now).data.countries,[]);
+ assert.equal(normalize(row('gsc',gsc),now).data.impressions,600);
+});
+
+test('AI visibility is inside existing GSC content, separate from ordinary query table and independently refreshes',async()=>{
+ const {renderWebsiteVisibility}=await import('../assets/executive-visibility.js');
+ class Node {
+  constructor(tag='div'){this.tag=tag;this.children=[];this.dataset={};}
+  append(...nodes){this.children.push(...nodes);}
+  replaceChildren(...nodes){this.children=nodes;}
+  setAttribute(){}
+  get text(){return (this.textContent||'')+this.children.map(n=>n.text).join(' ');}
+ }
+ const original=globalThis.document;globalThis.document={createElement:tag=>new Node(tag)};
+ try{
+  const ids=['ga4','robots','gsc','vercel'],sections=Object.fromEntries(ids.map(id=>{
+   const d=new Node(),status=new Node(),content=new Node();d.querySelector=q=>q==='.pgi-vis-status'?status:content;return [id,d];
+  }));
+  const panel={querySelector:q=>sections[q.split('"')[1]]},root={querySelector:()=>panel};
+  const web=normalize(row('gsc',{...gsc,query_total:1,queries:[{query:'numéro audiotel',clicks:1,impressions:4}]}),now);
+  const ai=normalize(row('gsc_ai',{report:'web_text_generative_ai',from:'2026-12-04',to:'2026-12-31',clicks:0,impressions:44,ctr:0,countries:[{name:'France',clicks:0,impressions:41}]}),now);
+  renderWebsiteVisibility(root,{gsc:web,gsc_ai:ai});
+  const text=sections.gsc.querySelector('.pgi-vis-content').text;
+  assert.match(text,/Recherche Web/);assert.match(text,/Présence confirmée · 44 impr./);assert.match(text,/France · 41 impr./);assert.match(text,/numéro audiotel/);
+  assert.ok(text.indexOf('IA générative Google')<text.indexOf('Recherches effectuées sur Google'));
+  assert.doesNotMatch(sections.robots.querySelector('.pgi-vis-content').text,/IA générative/);
+  renderWebsiteVisibility(root,{gsc:web,gsc_ai:{...ai,observed_at:'2027-01-02T03:07:00Z',data:{...ai.data,impressions:45}}});
+  assert.match(sections.gsc.querySelector('.pgi-vis-content').text,/45 impr./);
+  renderWebsiteVisibility(root,{gsc:web});
+  assert.match(sections.gsc.querySelector('.pgi-vis-content').text,/IA générative Google · Aucun relevé/);
+ }finally{globalThis.document=original;}
+});
